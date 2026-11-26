@@ -1,0 +1,20 @@
+CC=g++
+
+OPENGLLIB= -lGL
+GLEWLIB= -lGLEW
+GLFWLIB = -lglfw
+LIBS=$(OPENGLLIB) $(GLEWLIB) $(GLFWLIB)
+LDFLAGS=-L/usr/local/lib 
+CPPFLAGS=-I/usr/local/include -I./
+
+BIN=dragon
+SRCS=dragon.cpp gl_framework.cpp shader_util.cpp hierarchy_node.cpp shapes.cpp spine.cpp wing.cpp membrane.cpp
+INCLUDES=gl_framework.hpp shader_util.hpp hierarchy_node.hpp shapes.hpp spine.hpp wing.hpp membrane.hpp dragon.hpp
+
+all: $(BIN)
+
+$(BIN): $(SRCS) $(INCLUDES)
+	$(CC) $(CPPFLAGS) $(SRCS) -o $(BIN) $(LDFLAGS) $(LIBS)
+
+clean:
+	rm -f *~ *.o $(BIN)

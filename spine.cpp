@@ -1,0 +1,245 @@
+#include "spine.hpp"
+#include "shapes.hpp"
+#include "glm/gtc/matrix_transform.hpp"
+#include <algorithm>
+#include <iostream>
+
+namespace drg
+{
+  namespace spine_params
+  {
+    const int RADIAL = 16;
+
+    // alternate segments are drawn slightly darker so the joints are visible
+    const glm::vec4 TORSO_COLOR(0.25f, 0.55f, 0.30f, 1.0f);
+    const glm::vec4 NECK_COLOR (0.30f, 0.50f, 0.80f, 1.0f);
+    const glm::vec4 TAIL_COLOR (0.85f, 0.50f, 0.20f, 1.0f);
+
+    // -- torso --
+    const float TORSO_LEN = 12.0f;                         // pelvis and chest each
+    const float PELVIS_R0 = 4.0f, PELVIS_R1 = 5.0f, CHEST_R1 = 3.5f;
+    const float CHEST_PITCH = 15.0f, CHEST_YAW = 15.0f;
+
+    // -- neck (starts at the far end of the chest) --
+    const int   NECK_COUNT = 5;
+    const float NECK_LEN = 5.0f, NECK_R1 = 1.3f;
+    const float NECK_PITCH = 30.0f, NECK_YAW = 30.0f;
+
+    // -- tail (starts at the pelvis origin, runs along -Z) --
+    const int   TAIL_COUNT = 8;
+    const float TAIL_LEN = 6.0f, TAIL_R1 = 0.3f;
+    const float TAIL_PITCH = 20.0f, TAIL_YAW = 25.0f;
+
+    // -- head (frame: origin at the neck tip, +Z forward) --
+    const glm::vec4 HEAD_COLOR(0.75f, 0.65f, 0.25f, 1.0f);
+    const glm::vec4 JAW_COLOR (0.60f, 0.50f, 0.20f, 1.0f);
+    const glm::vec4 HORN_COLOR(0.90f, 0.88f, 0.75f, 1.0f);
+    const float HEAD_PITCH = 35.0f, HEAD_YAW = 40.0f;
+    const float SKULL_R0 = 1.8f, SKULL_R1 = 1.5f, SKULL_LEN = 3.5f;
+    const float SKULL_SY = 0.75f, SKULL_Y = 0.2f;
+    const float SNOUT_R0 = 1.5f, SNOUT_R1 = 0.8f, SNOUT_LEN = 5.0f;
+    const float SNOUT_SX = 0.9f, SNOUT_SY = 0.55f, SNOUT_Y = 0.35f;
+    const float JAW_R0 = 1.1f, JAW_R1 = 0.45f, JAW_LEN = 7.4f;
+    const float JAW_SX = 0.8f, JAW_SY = 0.3f, JAW_LIFT = 2.5f;
+    const glm::vec3 JAW_HINGE(0.0f, -0.6f, 0.8f);
+    const float JAW_MAX = 40.0f;
+    const float HORN_R0 = 0.35f, HORN_R1 = 0.05f, HORN_LEN = 3.5f;
+    const float HORN_UP = 35.0f, HORN_SPLAY = 25.0f;
+    const glm::vec3 HORN_BASE(0.9f, 1.1f, 0.8f);
+  }
+
+  namespace
+  {
+    // count+1 radii, linear from r_start to r_end
+    std::vector<float> taper(float r_start, float r_end, int count)
+    {
+      std::vector<float> r(count + 1);
+      for (int k = 0; k <= count; ++k)
+        r[k] = r_start + (r_end - r_start) * (float)k / (float)count;
+      return r;
+    }
+
+    // HNode::inc_*/dec_* clamp only one side, so never pass them a negative step
+    void bend_x(HNode* n, float deg) { if (deg > 0.0f) n->inc_rx(deg); else if (deg < 0.0f) n->dec_rx(-deg); }
+    void bend_y(HNode* n, float deg) { if (deg > 0.0f) n->inc_ry(deg); else if (deg < 0.0f) n->dec_ry(-deg); }
+
+    // one cone, transformed by M, appended to dst
+    void add_cone(Mesh& dst, float r0, float r1, float len,
+                  const glm::vec4& color, const glm::mat4& M)
+    {
+      Mesh tmp;
+      generate_frustum(r0, r1, len, spine_params::RADIAL, color, tmp);
+      dst.append(tmp, M);
+    }
+
+    glm::mat4 scale_xyz(float x, float y, float z)
+    {
+      return glm::scale(glm::mat4(1.0f), glm::vec3(x, y, z));
+    }
+    glm::mat4 move(const glm::vec3& t) { return glm::translate(glm::mat4(1.0f), t); }
+    glm::mat4 turn(float deg, const glm::vec3& axis)
+    {
+      return glm::rotate(glm::mat4(1.0f), glm::radians(deg), axis);
+    }
+
+    // radii[k] is the radius at joint k; segment i runs radii[i] -> radii[i+1].
+    // dir = +1 extends along +Z, -1 along -Z (mesh rotated 180 degrees about Y).
+    Chain build_chain(HNode* parent, const std::string& name,
+                      const std::vector<float>& radii, float seg_len, float dir,
+                      const glm::vec3& attach, const glm::vec4& color,
+                      float max_pitch, float max_yaw)
+    {
+      Chain chain;
+      chain.dir = dir;
+
+      const glm::mat4 turn_around = glm::rotate(glm::mat4(1.0f), glm::radians(180.0f),
+                                                glm::vec3(0.0f, 1.0f, 0.0f));
+      Mesh seg, mesh;
+      HNode* prev = parent;
+      int count = (int)radii.size() - 1;
+
+      for (int i = 0; i < count; ++i)
+        {
+          float k = (i % 2 == 0) ? 1.0f : 0.85f;
+          glm::vec4 c(glm::vec3(color) * k, color.a);
+          generate_frustum(radii[i], radii[i + 1], seg_len, spine_params::RADIAL, c, seg);
+
+          mesh.clear();
+          if (dir > 0.0f) mesh.append(seg);
+          else            mesh.append(seg, turn_around);
+
+          glm::vec3 at = (i == 0) ? attach : glm::vec3(0.0f, 0.0f, dir * seg_len);
+          HNode* node = new HNode(prev, name + std::to_string(i), mesh, at.x, at.y, at.z);
+          node->set_rotation_limits(-max_pitch, max_pitch, -max_yaw, max_yaw, 0.0f, 0.0f);
+
+          chain.joints.push_back(node);
+          prev = node;
+        }
+      return chain;
+    }
+  }
+
+  namespace
+  {
+    // head + jaw on the tip of the neck; returns the jaw node
+    HNode* build_head(HNode* neck_tip, Chain& chain)
+    {
+      using namespace spine_params;
+      const glm::vec3 X(1.0f, 0.0f, 0.0f), Y(0.0f, 1.0f, 0.0f);
+
+      Mesh mesh;
+      add_cone(mesh, SKULL_R0, SKULL_R1, SKULL_LEN, HEAD_COLOR,
+               move(glm::vec3(0.0f, SKULL_Y, 0.0f)) * scale_xyz(1.0f, SKULL_SY, 1.0f));
+      add_cone(mesh, SNOUT_R0, SNOUT_R1, SNOUT_LEN, HEAD_COLOR,
+               move(glm::vec3(0.0f, SNOUT_Y, SKULL_LEN)) * scale_xyz(SNOUT_SX, SNOUT_SY, 1.0f));
+
+      // horns: +Z cone -> tilt up (negative rx) -> swing to point backward, splayed outward
+      for (int side = -1; side <= 1; side += 2)
+      {
+        float phi = 180.0f - side * HORN_SPLAY;      // side = +1 is the +X horn
+        glm::mat4 M = move(glm::vec3(side * HORN_BASE.x, HORN_BASE.y, HORN_BASE.z))
+                    * turn(phi, Y) * turn(-HORN_UP, X);
+        add_cone(mesh, HORN_R0, HORN_R1, HORN_LEN, HORN_COLOR, M);
+      }
+
+      HNode* head = new HNode(neck_tip, "head", mesh, 0.0f, 0.0f, NECK_LEN);
+      head->set_rotation_limits(-HEAD_PITCH, HEAD_PITCH, -HEAD_YAW, HEAD_YAW, 0.0f, 0.0f);
+      chain.dir = +1.0f;
+      chain.joints.push_back(head);
+
+      // jaw: hangs off the hinge, extends along +Z, rest pose slightly lifted
+      mesh.clear();
+      add_cone(mesh, JAW_R0, JAW_R1, JAW_LEN, JAW_COLOR,
+               turn(-JAW_LIFT, X) * scale_xyz(JAW_SX, JAW_SY, 1.0f));
+      HNode* jaw = new HNode(head, "jaw", mesh, JAW_HINGE.x, JAW_HINGE.y, JAW_HINGE.z);
+      jaw->set_rotation_limits(0.0f, JAW_MAX, 0.0f, 0.0f, 0.0f, 0.0f);
+      return jaw;
+    }
+  }
+
+  // -- Chain --
+
+  void Chain::curl_pitch(int i, float deg) { bend_x(joints[i], dir * deg); }
+  void Chain::curl_yaw(int i, float deg)   { bend_y(joints[i], dir * yaw_flip * deg); }
+
+  void Chain::reset()
+  {
+    for (std::size_t i = 0; i < joints.size(); ++i)
+      joints[i]->reset();
+  }
+
+  // -- Spine --
+  
+  static const char* chain_names[NUM_CHAINS] = {"torso", "neck", "tail", "head"};
+
+  void Spine::open_jaw(float deg)
+  {
+    if (deg > 0.0f) jaw->inc_rx(deg); else jaw->dec_rx(-deg);
+  }
+
+  void Spine::select_chain(int c)
+  {
+    sel_chain = c;
+    sel_joint = std::min(sel_joint, (int)chains[c].joints.size() - 1);
+    std::cout << "Selected " << chain_names[sel_chain] << " joint " << sel_joint << std::endl;
+  }
+
+  void Spine::select_joint(int step)
+  {
+    int n = (int)chains[sel_chain].joints.size();
+    sel_joint = (sel_joint + step + n) % n;
+    std::cout << "Selected " << chain_names[sel_chain] << " joint " << sel_joint << std::endl;
+  }
+
+  void Spine::bend(float pitch_deg, float yaw_deg, Scope scope)
+  {
+    for (int c = 0; c < NUM_CHAINS; ++c)
+      for (int i = 0; i < (int)chains[c].joints.size(); ++i)
+        {
+          bool hit = (scope == WHOLE_SPINE) ||
+                     (c == sel_chain && (scope == WHOLE_CHAIN || i == sel_joint));
+          if (!hit) continue;
+          chains[c].curl_pitch(i, pitch_deg);
+          chains[c].curl_yaw(i, yaw_deg);
+        }
+  }
+
+  void Spine::reset()
+  {
+    root->reset();
+    for (int c = 0; c < NUM_CHAINS; ++c)
+      chains[c].reset();
+    jaw->reset();
+  }
+
+  Spine build_spine()
+  {
+    using namespace spine_params;
+    Spine s;
+
+    // pelvis + chest as one +Z chain; the pelvis becomes the fixed root
+    Chain body = build_chain(NULL, "torso",
+                             std::vector<float>{PELVIS_R0, PELVIS_R1, CHEST_R1},
+                             TORSO_LEN, +1.0f, glm::vec3(0.0f), TORSO_COLOR,
+                             CHEST_PITCH, CHEST_YAW);
+    s.root = body.joints.front();
+    s.root->set_rotation_limits(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
+    body.joints.erase(body.joints.begin());
+    s.chains[TORSO] = body;
+    HNode* chest = s.chains[TORSO].joints.back();
+
+    // neck: hangs off the far end of the chest segment
+    s.chains[NECK] = build_chain(chest, "neck", taper(CHEST_R1, NECK_R1, NECK_COUNT),
+                                 NECK_LEN, +1.0f, glm::vec3(0.0f, 0.0f, TORSO_LEN),
+                                 NECK_COLOR, NECK_PITCH, NECK_YAW);
+
+    // tail: hangs off the pelvis origin and runs along -Z
+    s.chains[TAIL] = build_chain(s.root, "tail", taper(PELVIS_R0, TAIL_R1, TAIL_COUNT),
+                                 TAIL_LEN, -1.0f, glm::vec3(0.0f),
+                                 TAIL_COLOR, TAIL_PITCH, TAIL_YAW);
+
+    // head + jaw: on the far end of the last neck segment
+    s.jaw = build_head(s.chains[NECK].joints.back(), s.chains[HEAD]);
+    return s;
+  }
+}
