@@ -17,6 +17,7 @@
 #include "spine.hpp"
 #include "wing.hpp"
 #include "membrane.hpp"
+#include "leg.hpp"
 
 // attribute and uniform locations
 GLuint vPosition, vColor;
@@ -38,5 +39,6 @@ drg::Spine spine;
 drg::WingRig wing_rig;
 drg::Membrane membrane;
 bool show_membrane = true;
+drg::LegRig leg_rig;
 
 #endif

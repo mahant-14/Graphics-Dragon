@@ -2,6 +2,7 @@
 #include "hierarchy_node.hpp"
 #include "spine.hpp"
 #include "wing.hpp"
+#include "leg.hpp"
 
 extern GLfloat c_yaw, c_pitch, c_dist;
 extern bool wireframe;
@@ -9,6 +10,7 @@ extern int win_width, win_height;
 extern drg::Spine spine;
 extern drg::WingRig wing_rig;
 extern bool show_membrane;
+extern drg::LegRig leg_rig;
 
 namespace drg
 {
@@ -65,26 +67,37 @@ namespace drg
     if (key == GLFW_KEY_Z)             { c_dist /= 1.1f;  if (c_dist <   3.0f) c_dist =   3.0f; return; }
     if (key == GLFW_KEY_X)             { c_dist *= 1.1f;  if (c_dist > 400.0f) c_dist = 400.0f; return; }
 
-    // ---- spine posing ----
-    // 1-4 pick a spine chain (the enum order torso/neck/tail/head matches the key order),
-    // 5-9 pick a wing part (arm, finger 1-4); W cycles both / +X only / -X only wing.
-    if (key >= GLFW_KEY_1 && key <= GLFW_KEY_4) { wing_rig.active = false; spine.select_chain(key - GLFW_KEY_1); return; }
-    if (key >= GLFW_KEY_5 && key <= GLFW_KEY_9) { wing_rig.select_part(key - GLFW_KEY_5); return; }
-    if (key == GLFW_KEY_W) { wing_rig.cycle_sides(); return; }
-    if (key == GLFW_KEY_COMMA)  { if (wing_rig.active) wing_rig.select_joint(-1); else spine.select_joint(-1); return; }
-    if (key == GLFW_KEY_PERIOD) { if (wing_rig.active) wing_rig.select_joint(+1); else spine.select_joint(+1); return; }
-
+    // 1-4 spine chain, 5-9 wing part, 0 legs. W cycles both / +X only / -X only for
+    // whichever of legs or wings is selected. , and . pick the joint inside the selection.
+    if (key >= GLFW_KEY_1 && key <= GLFW_KEY_4) { wing_rig.active = leg_rig.active = false; spine.select_chain(key - GLFW_KEY_1); return; }
+    if (key >= GLFW_KEY_5 && key <= GLFW_KEY_9) { leg_rig.active = false; wing_rig.select_part(key - GLFW_KEY_5); return; }
+    if (key == GLFW_KEY_0) { wing_rig.active = false; leg_rig.select(); return; }
+    if (key == GLFW_KEY_W) { if (leg_rig.active) leg_rig.cycle_sides(); else wing_rig.cycle_sides(); return; }
+    if (key == GLFW_KEY_COMMA || key == GLFW_KEY_PERIOD)
+      {
+        int step = (key == GLFW_KEY_COMMA) ? -1 : +1;
+        if (leg_rig.active)       leg_rig.select_joint(step);
+        else if (wing_rig.active) wing_rig.select_joint(step);
+        else                      spine.select_joint(step);
+        return;
+      }
+      
     drg::Scope scope = (mods & GLFW_MOD_CONTROL) ? drg::WHOLE_SPINE
                      : (mods & GLFW_MOD_SHIFT)   ? drg::WHOLE_CHAIN
                                                  : drg::ONE_JOINT;
     const float STEP = 3.0f;
     // for the wings: UP/DOWN = flap up/down, LEFT/RIGHT = sweep back/forward
     auto bend = [&](float p, float y)
-      { if (wing_rig.active) wing_rig.bend(p, y, scope); else spine.bend(p, y, scope); };
+      {
+        if (leg_rig.active)       leg_rig.bend(p, y, scope);
+        else if (wing_rig.active) wing_rig.bend(p, y, scope);
+        else                      spine.bend(p, y, scope);
+      };
+
     if (key == GLFW_KEY_UP)    { bend(-STEP, 0.0f); return; }
     if (key == GLFW_KEY_DOWN)  { bend( STEP, 0.0f); return; }
     if (key == GLFW_KEY_LEFT)  { bend(0.0f,  STEP); return; }
     if (key == GLFW_KEY_RIGHT) { bend(0.0f, -STEP); return; }
-    if (key == GLFW_KEY_SPACE) { spine.reset(); wing_rig.reset(); return; }
+    if (key == GLFW_KEY_SPACE) { spine.reset(); wing_rig.reset(); leg_rig.reset(); return; }
   }
 };
