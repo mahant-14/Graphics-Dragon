@@ -2,7 +2,7 @@
 #include "glm/glm.hpp"
 #include <algorithm>
 
-extern GLuint vPosition, vColor, vNormal, uModelViewProjectMatrix, uNormalMatrix;
+extern GLuint vPosition, vColor, vNormal, uModelViewProjectMatrix, uNormalMatrix, uModelMatrix;
 extern glm::mat4 view_matrix, projection_matrix;
 
 namespace drg
@@ -97,7 +97,8 @@ namespace drg
     // world matrices are rigid (no scale), so the normal matrix is just their 3x3 part
     glm::mat3 nm = glm::mat3(world_matrix);
     glUniformMatrix3fv(uNormalMatrix, 1, GL_FALSE, glm::value_ptr(nm));
-
+    glUniformMatrix4fv(uModelMatrix, 1, GL_FALSE, glm::value_ptr(world_matrix));
+    
     glBindVertexArray(vao);
     glDrawArrays(GL_TRIANGLES, 0, num_vertices);
   }

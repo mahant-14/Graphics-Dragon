@@ -30,6 +30,9 @@ void initBuffersGL(void)
   uFillColor = glGetUniformLocation(shaderProgram, "uFillColor");
   uSkyAmbient = glGetUniformLocation(shaderProgram, "uSkyAmbient");
   uGroundAmbient = glGetUniformLocation(shaderProgram, "uGroundAmbient");
+  uModelMatrix = glGetUniformLocation(shaderProgram, "uModelMatrix");
+  uEyePos = glGetUniformLocation(shaderProgram, "uEyePos");
+  uSpecular = glGetUniformLocation(shaderProgram, "uSpecular");  
 
   spine = drg::build_spine();
   wing_rig = drg::build_wings(spine.chains[drg::TORSO].joints.back());   // wings ride on the chest  
@@ -91,6 +94,7 @@ void renderGL(void)
                                           cosf(pitch) * cosf(yaw));
     }
   view_matrix = glm::lookAt(eye, target, glm::vec3(0.0f, 1.0f, 0.0f));  
+  glUniform3fv(uEyePos, 1, glm::value_ptr(eye));
 
   float aspect = (win_height > 0) ? (float)win_width / (float)win_height : 1.0f;
   projection_matrix = glm::perspective(glm::radians(60.0f), aspect, 0.5f, 600.0f);
@@ -100,9 +104,12 @@ void renderGL(void)
   const float PATTERN = 40.0f;      // checker period: 2 tiles
   glm::vec3 snap(floorf(dragon_pos.x / PATTERN) * PATTERN, 0.0f,
                  floorf(dragon_pos.z / PATTERN) * PATTERN);
+
+  glUniform1f(uSpecular, 0.0f);        // matte ground
   ground->update_world(glm::translate(glm::mat4(1.0f), snap));
   ground->render_tree();
 
+  glUniform1f(uSpecular, 0.3f);        // slightly glossy scales
   spine.root->update_world(glm::translate(glm::mat4(1.0f), dragon_pos)
                          * glm::rotate(glm::mat4(1.0f), glm::radians(dragon_heading),
                                        glm::vec3(0.0f, 1.0f, 0.0f)));
@@ -110,6 +117,7 @@ void renderGL(void)
 
   if (show_membrane)
   {
+    glUniform1f(uSpecular, 0.0f);      // matte skin
     membrane.update(spine, wing_rig);   // needs the world matrices from the line above
     membrane.render();
   }

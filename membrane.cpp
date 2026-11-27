@@ -2,7 +2,7 @@
 #include "glm/gtc/type_ptr.hpp"
 #include <algorithm>
 
-extern GLuint vPosition, vColor, vNormal, uModelViewProjectMatrix, uNormalMatrix;
+extern GLuint vPosition, vColor, vNormal, uModelViewProjectMatrix, uNormalMatrix, uModelMatrix;
 extern glm::mat4 view_matrix, projection_matrix;
 
 namespace drg
@@ -113,6 +113,7 @@ namespace drg
     glm::mat4 mvp = projection_matrix * view_matrix;      // vertices are already in world space
     glUniformMatrix4fv(uModelViewProjectMatrix, 1, GL_FALSE, glm::value_ptr(mvp));
     glUniformMatrix3fv(uNormalMatrix, 1, GL_FALSE, glm::value_ptr(glm::mat3(1.0f)));   // already world space
+    glUniformMatrix4fv(uModelMatrix, 1, GL_FALSE, glm::value_ptr(glm::mat4(1.0f)));
     glBindVertexArray(vao);
     glDrawArrays(GL_TRIANGLES, 0, count);
   }

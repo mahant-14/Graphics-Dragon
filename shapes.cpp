@@ -67,12 +67,10 @@ namespace drg
     glm::vec4 c1(0.0f, 0.0f, length, 1.0f);
     glm::vec4 back(0.0f, 0.0f, -1.0f, 0.0f), front(0.0f, 0.0f, 1.0f, 0.0f);
 
-    glm::vec4 shade(glm::vec3(color) * 0.8f, color.a);
-
     for (int i = 0; i < segments; ++i)
       {
         int j = (i + 1) % segments;
-        const glm::vec4& wall = (i % 2 == 0) ? color : shade;
+        const glm::vec4& wall = color;
 
         // wall: smooth normals, shared by neighbouring slices
         push_tri(out, ring0[i], ring0[j], ring1[j], wall, side_n[i], side_n[j], side_n[j]);

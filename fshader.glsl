@@ -13,6 +13,11 @@ uniform vec3 uSkyAmbient, uGroundAmbient;
 const float FOG_START = 140.0;
 const float FOG_END   = 320.0;
 
+in vec3 worldPos;
+uniform vec3 uEyePos;
+uniform float uSpecular;
+const float SHININESS = 32.0;
+
 void main ()
 {
   vec3 n = normalize(normal);
@@ -30,7 +35,12 @@ void main ()
              + uKeyColor  * max(dot(n, normalize(uKeyDir)),  0.0)
              + uFillColor * max(dot(n, normalize(uFillDir)), 0.0);
 
-  vec3 lit = color.rgb * light;
+  vec3 Lk = normalize(uKeyDir);
+  vec3 V = normalize(uEyePos - worldPos);
+  vec3 H = normalize(Lk + V);
+  float spec = (dot(n, Lk) > 0.0) ? pow(max(dot(n, H), 0.0), SHININESS) : 0.0;
+
+  vec3 lit = color.rgb * light + uSpecular * spec * uKeyColor;
 
   float f = clamp((FOG_END - depth) / (FOG_END - FOG_START), 0.0, 1.0);
   frag_color = vec4(mix(uFogColor, lit, f), color.a);

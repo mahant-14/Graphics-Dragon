@@ -23,6 +23,7 @@
 GLuint vPosition, vColor, vNormal;
 GLuint uModelViewProjectMatrix, uNormalMatrix, uShowNormals, uFogColor;
 GLuint uKeyDir, uKeyColor, uFillDir, uFillColor, uSkyAmbient, uGroundAmbient;
+GLuint uModelMatrix, uEyePos, uSpecular;
 
 glm::mat4 view_matrix;
 glm::mat4 projection_matrix;

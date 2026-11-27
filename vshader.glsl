@@ -6,8 +6,10 @@ in vec4 vNormal;
 out vec4 color;
 out vec3 normal;
 out float depth;
+out vec3 worldPos;
 uniform mat4 uModelViewProjectMatrix;
 uniform mat3 uNormalMatrix;
+uniform mat4 uModelMatrix;
 
 void main (void)
 {
@@ -15,4 +17,5 @@ void main (void)
   depth = gl_Position.w;
   color = vColor;
   normal = uNormalMatrix * vec3(vNormal);   // world space
+  worldPos = vec3(uModelMatrix * vPosition);
 }
