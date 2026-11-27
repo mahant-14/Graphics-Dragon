@@ -1,6 +1,6 @@
 # Ignore VS Code workspace settings
 .vscode/
-a2-animate-minifig
+dragon
 # Recorded animation frames are not submitted
 frames/
 # The movie and its soundtrack are not submitted
