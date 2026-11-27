@@ -14,6 +14,7 @@ namespace drg
   {
     std::vector<glm::vec4> positions;
     std::vector<glm::vec4> colors;
+    std::vector<glm::vec4> normals;     // w = 0; unit length; same indexing as positions
 
     void clear();
     std::size_t size() const { return positions.size(); }

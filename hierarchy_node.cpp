@@ -2,7 +2,7 @@
 #include "glm/glm.hpp"
 #include <algorithm>
 
-extern GLuint vPosition, vColor, uModelViewProjectMatrix;
+extern GLuint vPosition, vColor, vNormal, uModelViewProjectMatrix, uNormalMatrix;
 extern glm::mat4 view_matrix, projection_matrix;
 
 namespace drg
@@ -16,6 +16,7 @@ namespace drg
 
     std::size_t pos_size = a_mesh.positions.size() * sizeof(glm::vec4);
     std::size_t col_size = a_mesh.colors.size()    * sizeof(glm::vec4);
+    std::size_t nrm_size = a_mesh.normals.size() * sizeof(glm::vec4);
 
     glGenVertexArrays(1, &vao);
     glGenBuffers(1, &vbo);
@@ -23,16 +24,20 @@ namespace drg
     glBindVertexArray(vao);
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
 
-    // buffer layout: [positions | colors]
-    glBufferData(GL_ARRAY_BUFFER, pos_size + col_size, NULL, GL_STATIC_DRAW);
+    // buffer layout: [positions | colors | normals]
+    glBufferData(GL_ARRAY_BUFFER, pos_size + col_size + nrm_size, NULL, GL_STATIC_DRAW);
     glBufferSubData(GL_ARRAY_BUFFER, 0, pos_size, a_mesh.positions.data());
     glBufferSubData(GL_ARRAY_BUFFER, pos_size, col_size, a_mesh.colors.data());
+    glBufferSubData(GL_ARRAY_BUFFER, pos_size + col_size, nrm_size, a_mesh.normals.data());
 
     glEnableVertexAttribArray(vPosition);
     glVertexAttribPointer(vPosition, 4, GL_FLOAT, GL_FALSE, 0, BUFFER_OFFSET(0));
 
     glEnableVertexAttribArray(vColor);
     glVertexAttribPointer(vColor, 4, GL_FLOAT, GL_FALSE, 0, BUFFER_OFFSET(pos_size));
+
+    glEnableVertexAttribArray(vNormal);
+    glVertexAttribPointer(vNormal, 4, GL_FLOAT, GL_FALSE, 0, BUFFER_OFFSET(pos_size + col_size));
 
     if (a_parent == NULL)
       parent = NULL;
@@ -88,6 +93,10 @@ namespace drg
   {
     glm::mat4 mvp = projection_matrix * view_matrix * world_matrix;
     glUniformMatrix4fv(uModelViewProjectMatrix, 1, GL_FALSE, glm::value_ptr(mvp));
+
+    // world matrices are rigid (no scale), so the normal matrix is just their 3x3 part
+    glm::mat3 nm = glm::mat3(world_matrix);
+    glUniformMatrix3fv(uNormalMatrix, 1, GL_FALSE, glm::value_ptr(nm));
 
     glBindVertexArray(vao);
     glDrawArrays(GL_TRIANGLES, 0, num_vertices);

@@ -20,8 +20,8 @@
 #include "leg.hpp"
 
 // attribute and uniform locations
-GLuint vPosition, vColor;
-GLuint uModelViewProjectMatrix;
+GLuint vPosition, vColor, vNormal;
+GLuint uModelViewProjectMatrix, uNormalMatrix, uShowNormals;
 
 glm::mat4 view_matrix;
 glm::mat4 projection_matrix;
@@ -33,6 +33,7 @@ glm::vec3 c_target(0.0f, 0.0f, 0.0f);
 
 bool wireframe = false;
 int win_width = 1024, win_height = 768;
+bool show_normals = false;
 
 // the spine: pelvis root + torso/neck/tail chains
 drg::Spine spine;

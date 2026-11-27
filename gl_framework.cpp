@@ -11,6 +11,7 @@ extern drg::Spine spine;
 extern drg::WingRig wing_rig;
 extern bool show_membrane;
 extern drg::LegRig leg_rig;
+extern bool show_normals;
 
 namespace drg
 {
@@ -58,6 +59,7 @@ namespace drg
     // ---- view ----
     if (key == GLFW_KEY_TAB && action == GLFW_PRESS) { wireframe = !wireframe; return; }
     if (key == GLFW_KEY_M && action == GLFW_PRESS) { show_membrane = !show_membrane; return; }
+    if (key == GLFW_KEY_N && action == GLFW_PRESS) { show_normals = !show_normals; return; }
 
     // orbit camera
     if (key == GLFW_KEY_LEFT_BRACKET)  { c_yaw   -= 3.0f; return; }

@@ -16,7 +16,10 @@ void initBuffersGL(void)
 
   vPosition = glGetAttribLocation(shaderProgram, "vPosition");
   vColor = glGetAttribLocation(shaderProgram, "vColor");
+  vNormal = glGetAttribLocation(shaderProgram, "vNormal");
   uModelViewProjectMatrix = glGetUniformLocation(shaderProgram, "uModelViewProjectMatrix");
+  uNormalMatrix = glGetUniformLocation(shaderProgram, "uNormalMatrix");
+  uShowNormals = glGetUniformLocation(shaderProgram, "uShowNormals");
 
   spine = drg::build_spine();
   wing_rig = drg::build_wings(spine.chains[drg::TORSO].joints.back());   // wings ride on the chest  
@@ -38,6 +41,8 @@ void renderGL(void)
 
   float aspect = (win_height > 0) ? (float)win_width / (float)win_height : 1.0f;
   projection_matrix = glm::perspective(glm::radians(60.0f), aspect, 0.5f, 600.0f);
+  
+  glUniform1i(uShowNormals, show_normals ? 1 : 0);
   
   spine.root->update_world(glm::mat4(1.0f));
   spine.root->render_tree();
