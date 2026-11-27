@@ -21,7 +21,8 @@
 
 // attribute and uniform locations
 GLuint vPosition, vColor, vNormal;
-GLuint uModelViewProjectMatrix, uNormalMatrix, uShowNormals;
+GLuint uModelViewProjectMatrix, uNormalMatrix, uShowNormals, uFogColor;
+GLuint uKeyDir, uKeyColor, uFillDir, uFillColor, uSkyAmbient, uGroundAmbient;
 
 glm::mat4 view_matrix;
 glm::mat4 projection_matrix;
@@ -44,5 +45,29 @@ drg::LegRig leg_rig;
 
 const float GROUND_Y = -18.0f;       // height of the feet; tune against the legs
 drg::HNode* ground = NULL;
+
+const glm::vec3 SKY_COLOR(0.55f, 0.68f, 0.85f);   // clear colour and fog colour
+
+// dragon pose in the world (stage 4 will drive these from the flight path)
+glm::vec3 dragon_pos(0.0f);
+float dragon_heading = 0.0f;            // degrees about +Y; 0 faces +Z
+
+// follow camera (C toggles); f_yaw is relative to "directly behind"
+bool follow_cam = false;
+GLfloat f_yaw = 0.0f, f_pitch = 15.0f, f_dist = 110.0f;
+glm::vec3 cam_eye(0.0f);
+bool cam_snap = true;                   // jump to the wanted eye on the next frame
+float frame_dt = 0.0f;
+
+const float MOVE_SPEED = 40.0f;         // units per second
+const float TURN_SPEED = 60.0f;         // degrees per second
+const float LOOK_AHEAD = 15.0f;         // pivot ahead of the pelvis, along the body
+const float FOLLOW_RATE = 3.0f;         // k in the smoothing formula
+
+// lighting rig (world space; directions point TOWARD the light)
+glm::vec3 key_dir(-0.5f, 1.0f, 0.4f),   key_color(0.75f, 0.72f, 0.65f);
+glm::vec3 fill_dir(0.6f, 0.2f, -0.5f),  fill_color(0.18f, 0.22f, 0.30f);
+glm::vec3 sky_ambient(0.30f, 0.34f, 0.42f), ground_ambient(0.14f, 0.12f, 0.10f);
+bool fill_on = true;
 
 #endif

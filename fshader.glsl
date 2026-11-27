@@ -2,10 +2,16 @@
 
 in vec4 color;
 in vec3 normal;
+in float depth;
 out vec4 frag_color;
-uniform int uShowNormals;
 
-const float AMBIENT = 0.25;
+uniform int uShowNormals;
+uniform vec3 uFogColor;
+uniform vec3 uKeyDir, uKeyColor, uFillDir, uFillColor;
+uniform vec3 uSkyAmbient, uGroundAmbient;
+
+const float FOG_START = 140.0;
+const float FOG_END   = 320.0;
 
 void main ()
 {
@@ -17,9 +23,15 @@ void main ()
       return;
     }
 
-  vec3 L = normalize(vec3(-0.5, 1.0, 0.4));      // direction TOWARD the light, world space
   if (!gl_FrontFacing) n = -n;                   // two-sided lighting
 
-  float diff = max(dot(n, L), 0.0);
-  frag_color = vec4(color.rgb * (AMBIENT + (1.0 - AMBIENT) * diff), color.a);
+  vec3 hemi = mix(uGroundAmbient, uSkyAmbient, 0.5 * n.y + 0.5);
+  vec3 light = hemi
+             + uKeyColor  * max(dot(n, normalize(uKeyDir)),  0.0)
+             + uFillColor * max(dot(n, normalize(uFillDir)), 0.0);
+
+  vec3 lit = color.rgb * light;
+
+  float f = clamp((FOG_END - depth) / (FOG_END - FOG_START), 0.0, 1.0);
+  frag_color = vec4(mix(uFogColor, lit, f), color.a);
 }

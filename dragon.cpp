@@ -1,4 +1,6 @@
 #include "dragon.hpp"
+#include <algorithm>
+#include <cmath>
 
 GLuint shaderProgram;
 
@@ -20,6 +22,14 @@ void initBuffersGL(void)
   uModelViewProjectMatrix = glGetUniformLocation(shaderProgram, "uModelViewProjectMatrix");
   uNormalMatrix = glGetUniformLocation(shaderProgram, "uNormalMatrix");
   uShowNormals = glGetUniformLocation(shaderProgram, "uShowNormals");
+  uFogColor = glGetUniformLocation(shaderProgram, "uFogColor");
+
+  uKeyDir = glGetUniformLocation(shaderProgram, "uKeyDir");
+  uKeyColor = glGetUniformLocation(shaderProgram, "uKeyColor");
+  uFillDir = glGetUniformLocation(shaderProgram, "uFillDir");
+  uFillColor = glGetUniformLocation(shaderProgram, "uFillColor");
+  uSkyAmbient = glGetUniformLocation(shaderProgram, "uSkyAmbient");
+  uGroundAmbient = glGetUniformLocation(shaderProgram, "uGroundAmbient");
 
   spine = drg::build_spine();
   wing_rig = drg::build_wings(spine.chains[drg::TORSO].joints.back());   // wings ride on the chest  
@@ -27,32 +37,75 @@ void initBuffersGL(void)
   leg_rig = drg::build_legs(spine.root);     // legs hang off the pelvis
 
   drg::Mesh floor_mesh;
-  drg::generate_grid(400.0f, 20, glm::vec4(0.30f, 0.45f, 0.28f, 1.0f),
+  drg::generate_grid(800.0f, 40, glm::vec4(0.30f, 0.45f, 0.28f, 1.0f),
                                  glm::vec4(0.25f, 0.38f, 0.23f, 1.0f), floor_mesh);
   ground = new drg::HNode(NULL, "ground", floor_mesh, 0.0f, GROUND_Y, 0.0f);  
 }
 
+void update_motion(GLFWwindow* w, float dt)
+{
+  float move = (glfwGetKey(w, GLFW_KEY_I) == GLFW_PRESS ? 1.0f : 0.0f)
+             - (glfwGetKey(w, GLFW_KEY_K) == GLFW_PRESS ? 1.0f : 0.0f);
+  float turn = (glfwGetKey(w, GLFW_KEY_U) == GLFW_PRESS ? 1.0f : 0.0f)
+             - (glfwGetKey(w, GLFW_KEY_O) == GLFW_PRESS ? 1.0f : 0.0f);
+
+  dragon_heading += turn * TURN_SPEED * dt;
+  float h = glm::radians(dragon_heading);
+  dragon_pos += glm::vec3(sinf(h), 0.0f, cosf(h)) * (move * MOVE_SPEED * dt);
+}
+
 void renderGL(void)
 {
+  glClearColor(SKY_COLOR.r, SKY_COLOR.g, SKY_COLOR.b, 1.0f);
   glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+  glUniform3fv(uFogColor, 1, glm::value_ptr(SKY_COLOR));
+  glUniform3fv(uKeyDir, 1, glm::value_ptr(key_dir));
+  glUniform3fv(uKeyColor, 1, glm::value_ptr(key_color));
+  glUniform3fv(uFillDir, 1, glm::value_ptr(fill_dir));
+  glm::vec3 fc = fill_on ? fill_color : glm::vec3(0.0f);
+  glUniform3fv(uFillColor, 1, glm::value_ptr(fc));
+  glUniform3fv(uSkyAmbient, 1, glm::value_ptr(sky_ambient));
+  glUniform3fv(uGroundAmbient, 1, glm::value_ptr(ground_ambient));  
   glPolygonMode(GL_FRONT_AND_BACK, wireframe ? GL_LINE : GL_FILL);
 
-  // orbit camera
-  float yaw = glm::radians(c_yaw), pitch = glm::radians(c_pitch);
-  glm::vec3 eye = c_target + c_dist * glm::vec3(cosf(pitch) * sinf(yaw),
-                                                sinf(pitch),
-                                                cosf(pitch) * cosf(yaw));
-  view_matrix = glm::lookAt(eye, c_target, glm::vec3(0.0f, 1.0f, 0.0f));
+  glm::vec3 eye, target;
+  if (follow_cam)
+    {
+      float h = glm::radians(dragon_heading);
+      target = dragon_pos + glm::vec3(sinf(h), 0.0f, cosf(h)) * LOOK_AHEAD;
+
+      float yaw = glm::radians(dragon_heading + 180.0f + f_yaw), pitch = glm::radians(f_pitch);
+      glm::vec3 want = target + f_dist * glm::vec3(cosf(pitch) * sinf(yaw),
+                                                   sinf(pitch),
+                                                   cosf(pitch) * cosf(yaw));
+      if (cam_snap) { cam_eye = want; cam_snap = false; }
+      else cam_eye += (want - cam_eye) * (1.0f - expf(-FOLLOW_RATE * frame_dt));
+      eye = cam_eye;
+    }
+  else
+    {
+      float yaw = glm::radians(c_yaw), pitch = glm::radians(c_pitch);
+      target = c_target;
+      eye = c_target + c_dist * glm::vec3(cosf(pitch) * sinf(yaw),
+                                          sinf(pitch),
+                                          cosf(pitch) * cosf(yaw));
+    }
+  view_matrix = glm::lookAt(eye, target, glm::vec3(0.0f, 1.0f, 0.0f));  
 
   float aspect = (win_height > 0) ? (float)win_width / (float)win_height : 1.0f;
   projection_matrix = glm::perspective(glm::radians(60.0f), aspect, 0.5f, 600.0f);
   
   glUniform1i(uShowNormals, show_normals ? 1 : 0);
 
-  ground->update_world(glm::mat4(1.0f));
-  ground->render_tree();  
-  
-  spine.root->update_world(glm::mat4(1.0f));
+  const float PATTERN = 40.0f;      // checker period: 2 tiles
+  glm::vec3 snap(floorf(dragon_pos.x / PATTERN) * PATTERN, 0.0f,
+                 floorf(dragon_pos.z / PATTERN) * PATTERN);
+  ground->update_world(glm::translate(glm::mat4(1.0f), snap));
+  ground->render_tree();
+
+  spine.root->update_world(glm::translate(glm::mat4(1.0f), dragon_pos)
+                         * glm::rotate(glm::mat4(1.0f), glm::radians(dragon_heading),
+                                       glm::vec3(0.0f, 1.0f, 0.0f)));
   spine.root->render_tree();
 
   if (show_membrane)
@@ -106,8 +159,14 @@ int main(int argc, char** argv)
   drg::initGL();
   initBuffersGL();
 
+  double last_time = glfwGetTime();
   while (glfwWindowShouldClose(window) == 0)
     {
+      double now = glfwGetTime();
+      frame_dt = std::min((float)(now - last_time), 0.1f);   // cap: a stall must not fling the camera
+      last_time = now;
+
+      update_motion(window, frame_dt);
       renderGL();
       glfwSwapBuffers(window);
       glfwPollEvents();

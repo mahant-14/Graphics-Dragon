@@ -12,6 +12,11 @@ extern drg::WingRig wing_rig;
 extern bool show_membrane;
 extern drg::LegRig leg_rig;
 extern bool show_normals;
+extern bool follow_cam, cam_snap;
+extern GLfloat f_yaw, f_pitch, f_dist;
+extern glm::vec3 dragon_pos;
+extern float dragon_heading;
+extern bool fill_on;
 
 namespace drg
 {
@@ -60,14 +65,19 @@ namespace drg
     if (key == GLFW_KEY_TAB && action == GLFW_PRESS) { wireframe = !wireframe; return; }
     if (key == GLFW_KEY_M && action == GLFW_PRESS) { show_membrane = !show_membrane; return; }
     if (key == GLFW_KEY_N && action == GLFW_PRESS) { show_normals = !show_normals; return; }
+    if (key == GLFW_KEY_C && action == GLFW_PRESS) { follow_cam = !follow_cam; cam_snap = true; return; }
+    if (key == GLFW_KEY_L && action == GLFW_PRESS) { fill_on = !fill_on; return; }
 
-    // orbit camera
-    if (key == GLFW_KEY_LEFT_BRACKET)  { c_yaw   -= 3.0f; return; }
-    if (key == GLFW_KEY_RIGHT_BRACKET) { c_yaw   += 3.0f; return; }
-    if (key == GLFW_KEY_MINUS)         { c_pitch -= 3.0f; if (c_pitch < -89.0f) c_pitch = -89.0f; return; }
-    if (key == GLFW_KEY_EQUAL)         { c_pitch += 3.0f; if (c_pitch >  89.0f) c_pitch =  89.0f; return; }
-    if (key == GLFW_KEY_Z)             { c_dist /= 1.1f;  if (c_dist <   3.0f) c_dist =   3.0f; return; }
-    if (key == GLFW_KEY_X)             { c_dist *= 1.1f;  if (c_dist > 400.0f) c_dist = 400.0f; return; }
+    // orbit / follow camera: the same keys act on whichever is active
+    GLfloat& yaw   = follow_cam ? f_yaw   : c_yaw;
+    GLfloat& pitch = follow_cam ? f_pitch : c_pitch;
+    GLfloat& dist  = follow_cam ? f_dist  : c_dist;
+    if (key == GLFW_KEY_LEFT_BRACKET)  { yaw   -= 3.0f; return; }
+    if (key == GLFW_KEY_RIGHT_BRACKET) { yaw   += 3.0f; return; }
+    if (key == GLFW_KEY_MINUS)         { pitch -= 3.0f; if (pitch < -89.0f) pitch = -89.0f; return; }
+    if (key == GLFW_KEY_EQUAL)         { pitch += 3.0f; if (pitch >  89.0f) pitch =  89.0f; return; }
+    if (key == GLFW_KEY_Z)             { dist /= 1.1f;  if (dist <   3.0f) dist =   3.0f; return; }
+    if (key == GLFW_KEY_X)             { dist *= 1.1f;  if (dist > 400.0f) dist = 400.0f; return; }
 
     // 1-4 spine chain, 5-9 wing part, 0 legs. W cycles both / +X only / -X only for
     // whichever of legs or wings is selected. , and . pick the joint inside the selection.
@@ -100,6 +110,7 @@ namespace drg
     if (key == GLFW_KEY_DOWN)  { bend( STEP, 0.0f); return; }
     if (key == GLFW_KEY_LEFT)  { bend(0.0f,  STEP); return; }
     if (key == GLFW_KEY_RIGHT) { bend(0.0f, -STEP); return; }
-    if (key == GLFW_KEY_SPACE) { spine.reset(); wing_rig.reset(); leg_rig.reset(); return; }
+    if (key == GLFW_KEY_SPACE) { spine.reset(); wing_rig.reset(); leg_rig.reset();
+                                dragon_pos = glm::vec3(0.0f); dragon_heading = 0.0f; cam_snap = true; return; }
   }
 };
