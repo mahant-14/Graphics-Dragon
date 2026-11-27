@@ -42,4 +42,7 @@ drg::Membrane membrane;
 bool show_membrane = true;
 drg::LegRig leg_rig;
 
+const float GROUND_Y = -18.0f;       // height of the feet; tune against the legs
+drg::HNode* ground = NULL;
+
 #endif

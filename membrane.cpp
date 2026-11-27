@@ -2,7 +2,7 @@
 #include "glm/gtc/type_ptr.hpp"
 #include <algorithm>
 
-extern GLuint vPosition, vColor, uModelViewProjectMatrix;
+extern GLuint vPosition, vColor, vNormal, uModelViewProjectMatrix, uNormalMatrix;
 extern glm::mat4 view_matrix, projection_matrix;
 
 namespace drg
@@ -31,12 +31,14 @@ namespace drg
     glGenBuffers(1, &vbo);
     glBindVertexArray(vao);
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
-    glBufferData(GL_ARRAY_BUFFER, 2 * pos_size, NULL, GL_DYNAMIC_DRAW);   // [positions | colors]
+    glBufferData(GL_ARRAY_BUFFER, 3 * pos_size, NULL, GL_DYNAMIC_DRAW);   // [positions | colors | normals]
 
     glEnableVertexAttribArray(vPosition);
     glVertexAttribPointer(vPosition, 4, GL_FLOAT, GL_FALSE, 0, BUFFER_OFFSET(0));
     glEnableVertexAttribArray(vColor);
     glVertexAttribPointer(vColor, 4, GL_FLOAT, GL_FALSE, 0, BUFFER_OFFSET(pos_size));
+    glEnableVertexAttribArray(vNormal);
+    glVertexAttribPointer(vNormal, 4, GL_FLOAT, GL_FALSE, 0, BUFFER_OFFSET(2 * pos_size));
   }
 
   void Membrane::update(const Spine& spine, const WingRig& rig)
@@ -44,6 +46,7 @@ namespace drg
     using namespace membrane_params;
     positions.clear();
     colors.clear();
+    normals.clear();
 
     const glm::mat4& pelvis = spine.root->get_world_matrix();
     const glm::mat4& chest  = spine.chains[TORSO].joints.back()->get_world_matrix();
@@ -57,10 +60,15 @@ namespace drg
         auto tri = [&](glm::vec3 a, glm::vec3 b, glm::vec3 c, const glm::vec4& col)
         {
           if (side < 0.0f) std::swap(b, c);
+          glm::vec3 n = glm::cross(b - a, c - a);
+          float len = glm::length(n);
+          n = (len > 1e-6f) ? n / len : glm::vec3(0.0f, 1.0f, 0.0f);
+
           positions.push_back(glm::vec4(a, 1.0f));
           positions.push_back(glm::vec4(b, 1.0f));
           positions.push_back(glm::vec4(c, 1.0f));
           colors.insert(colors.end(), 3, col);
+          normals.insert(normals.end(), 3, glm::vec4(n, 0.0f));
         };
 
         glm::vec3 S = origin(w.arm.joints[0]);
@@ -97,12 +105,14 @@ namespace drg
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
     glBufferSubData(GL_ARRAY_BUFFER, 0, bytes, positions.data());
     glBufferSubData(GL_ARRAY_BUFFER, MAX_VERTS * sizeof(glm::vec4), bytes, colors.data());
+    glBufferSubData(GL_ARRAY_BUFFER, 2 * MAX_VERTS * sizeof(glm::vec4), bytes, normals.data());
   }
 
   void Membrane::render()
   {
     glm::mat4 mvp = projection_matrix * view_matrix;      // vertices are already in world space
     glUniformMatrix4fv(uModelViewProjectMatrix, 1, GL_FALSE, glm::value_ptr(mvp));
+    glUniformMatrix3fv(uNormalMatrix, 1, GL_FALSE, glm::value_ptr(glm::mat3(1.0f)));   // already world space
     glBindVertexArray(vao);
     glDrawArrays(GL_TRIANGLES, 0, count);
   }

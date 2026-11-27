@@ -15,7 +15,7 @@ namespace drg
   {
     GLuint vao = 0, vbo = 0;
     GLsizei count = 0;
-    std::vector<glm::vec4> positions, colors;
+    std::vector<glm::vec4> positions, colors, normals;
 
   public:
     void init();                                          // after the attribute locations exist

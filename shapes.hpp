@@ -28,6 +28,11 @@ namespace drg
   //! Tapered cylinder along +Z: radius r0 at z = 0, radius r1 at z = length
   void generate_frustum(float r0, float r1, float length, int segments,
                         const glm::vec4& color, Mesh& out);
+
+  //! Flat checkerboard in the XZ plane at y = 0, centred on the origin, normals +Y.
+  //! size = side length, tiles = tiles per side
+  void generate_grid(float size, int tiles,
+                     const glm::vec4& color_a, const glm::vec4& color_b, Mesh& out);
 }
 
 #endif

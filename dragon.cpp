@@ -25,6 +25,11 @@ void initBuffersGL(void)
   wing_rig = drg::build_wings(spine.chains[drg::TORSO].joints.back());   // wings ride on the chest  
   membrane.init();
   leg_rig = drg::build_legs(spine.root);     // legs hang off the pelvis
+
+  drg::Mesh floor_mesh;
+  drg::generate_grid(400.0f, 20, glm::vec4(0.30f, 0.45f, 0.28f, 1.0f),
+                                 glm::vec4(0.25f, 0.38f, 0.23f, 1.0f), floor_mesh);
+  ground = new drg::HNode(NULL, "ground", floor_mesh, 0.0f, GROUND_Y, 0.0f);  
 }
 
 void renderGL(void)
@@ -43,6 +48,9 @@ void renderGL(void)
   projection_matrix = glm::perspective(glm::radians(60.0f), aspect, 0.5f, 600.0f);
   
   glUniform1i(uShowNormals, show_normals ? 1 : 0);
+
+  ground->update_world(glm::mat4(1.0f));
+  ground->render_tree();  
   
   spine.root->update_world(glm::mat4(1.0f));
   spine.root->render_tree();

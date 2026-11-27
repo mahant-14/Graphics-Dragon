@@ -83,4 +83,32 @@ namespace drg
         push_tri(out, c1, ring1[i], ring1[j], color, front, front, front);
       }
   }
+
+  // -- grid --
+
+  // Counter-clockwise seen from +Y.
+  void generate_grid(float size, int tiles,
+                     const glm::vec4& color_a, const glm::vec4& color_b, Mesh& out)
+  {
+    out.clear();
+    if (tiles < 1) tiles = 1;
+
+    float step = size / (float)tiles;
+    float half = size * 0.5f;
+    glm::vec4 up(0.0f, 1.0f, 0.0f, 0.0f);
+
+    for (int i = 0; i < tiles; ++i)
+      for (int j = 0; j < tiles; ++j)
+        {
+          float x0 = -half + i * step, x1 = x0 + step;
+          float z0 = -half + j * step, z1 = z0 + step;
+          const glm::vec4& col = ((i + j) % 2 == 0) ? color_a : color_b;
+
+          glm::vec4 a(x0, 0.0f, z0, 1.0f), b(x0, 0.0f, z1, 1.0f);
+          glm::vec4 c(x1, 0.0f, z1, 1.0f), d(x1, 0.0f, z0, 1.0f);
+
+          push_tri(out, a, b, c, col, up, up, up);
+          push_tri(out, a, c, d, col, up, up, up);
+        }
+  }  
 }
