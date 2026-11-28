@@ -20,10 +20,11 @@
 #include "leg.hpp"
 
 // attribute and uniform locations
-GLuint vPosition, vColor, vNormal;
+GLuint vPosition, vColor, vNormal, texCoord;
 GLuint uModelViewProjectMatrix, uNormalMatrix, uShowNormals, uFogColor;
 GLuint uKeyDir, uKeyColor, uFillDir, uFillColor, uSkyAmbient, uGroundAmbient;
 GLuint uModelMatrix, uEyePos, uSpecular;
+GLuint uUseTexture, uTexture;
 
 glm::mat4 view_matrix;
 glm::mat4 projection_matrix;

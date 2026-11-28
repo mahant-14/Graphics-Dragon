@@ -5,6 +5,10 @@ in vec3 normal;
 in float depth;
 out vec4 frag_color;
 
+in vec2 tex;
+uniform sampler2D uTexture;
+uniform int uUseTexture;
+
 uniform int uShowNormals;
 uniform vec3 uFogColor;
 uniform vec3 uKeyDir, uKeyColor, uFillDir, uFillColor;
@@ -40,8 +44,10 @@ void main ()
   vec3 H = normalize(Lk + V);
   float spec = (dot(n, Lk) > 0.0) ? pow(max(dot(n, H), 0.0), SHININESS) : 0.0;
 
-  vec3 lit = color.rgb * light + uSpecular * spec * uKeyColor;
+  vec4 albedo = color;
+  if (uUseTexture == 1) albedo *= texture(uTexture, tex);
 
+  vec3 lit = albedo.rgb * light + uSpecular * spec * uKeyColor;
   float f = clamp((FOG_END - depth) / (FOG_END - FOG_START), 0.0, 1.0);
-  frag_color = vec4(mix(uFogColor, lit, f), color.a);
+  frag_color = vec4(mix(uFogColor, lit, f), albedo.a);
 }

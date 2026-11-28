@@ -13,6 +13,7 @@ namespace drg
     positions.clear();
     colors.clear();
     normals.clear();
+    texcoords.clear();
   }
 
   void Mesh::append(const Mesh& other)
@@ -20,6 +21,7 @@ namespace drg
     positions.insert(positions.end(), other.positions.begin(), other.positions.end());
     colors.insert(colors.end(), other.colors.begin(), other.colors.end());
     normals.insert(normals.end(), other.normals.begin(), other.normals.end());
+    texcoords.insert(texcoords.end(), other.texcoords.begin(), other.texcoords.end());
   }
 
   void Mesh::append(const Mesh& other, const glm::mat4& M)
@@ -36,24 +38,32 @@ namespace drg
   }
 
   static void push_tri(Mesh& m,
-                       const glm::vec4& a, const glm::vec4& b, const glm::vec4& c,
-                       const glm::vec4& color,
-                       const glm::vec4& na, const glm::vec4& nb, const glm::vec4& nc)
+                      const glm::vec4& a, const glm::vec4& b, const glm::vec4& c,
+                      const glm::vec4& color,
+                      const glm::vec4& na, const glm::vec4& nb, const glm::vec4& nc,
+                      const glm::vec2& ta, const glm::vec2& tb, const glm::vec2& tc)
   {
-    m.positions.push_back(a); m.colors.push_back(color); m.normals.push_back(na);
-    m.positions.push_back(b); m.colors.push_back(color); m.normals.push_back(nb);
-    m.positions.push_back(c); m.colors.push_back(color); m.normals.push_back(nc);
+    m.positions.push_back(a); m.colors.push_back(color); m.normals.push_back(na); m.texcoords.push_back(ta);
+    m.positions.push_back(b); m.colors.push_back(color); m.normals.push_back(nb); m.texcoords.push_back(tb);
+    m.positions.push_back(c); m.colors.push_back(color); m.normals.push_back(nc); m.texcoords.push_back(tc);
   }
 
   void generate_frustum(float r0, float r1, float length, int segments,
-                        const glm::vec4& color, Mesh& out)
+                        const glm::vec4& color, Mesh& out, float tile)
   {
     out.clear();
     if (segments < 3) segments = 3;
 
     std::vector<glm::vec4> ring0(segments), ring1(segments), side_n(segments);
+    std::vector<glm::vec2> disc(segments);
     float dr = r1 - r0;
     float inv = 1.0f / sqrtf(length * length + dr * dr);
+    float u_rep = 1.0f, v_rep = 1.0f;
+    if (tile > 0.0f)
+      {
+        u_rep = fmaxf(1.0f, floorf(PI * (r0 + r1) / tile + 0.5f));   // 2*pi*r_mean / tile
+        v_rep = length / tile;
+      }
     for (int i = 0; i < segments; ++i)
       {
         float theta = 2.0f * PI * (float)i / (float)segments;
@@ -61,6 +71,7 @@ namespace drg
         ring0[i] = glm::vec4(r0 * c, r0 * s, 0.0f,   1.0f);
         ring1[i] = glm::vec4(r1 * c, r1 * s, length, 1.0f);
         side_n[i] = glm::vec4(length * c * inv, length * s * inv, -dr * inv, 0.0f);
+        disc[i] = glm::vec2(0.5f + 0.5f * c, 0.5f + 0.5f * s);
       }
 
     glm::vec4 c0(0.0f, 0.0f, 0.0f,   1.0f);
@@ -72,15 +83,20 @@ namespace drg
         int j = (i + 1) % segments;
         const glm::vec4& wall = color;
 
-        // wall: smooth normals, shared by neighbouring slices
-        push_tri(out, ring0[i], ring0[j], ring1[j], wall, side_n[i], side_n[j], side_n[j]);
-        push_tri(out, ring0[i], ring1[j], ring1[i], wall, side_n[i], side_n[j], side_n[i]);
+        // u uses i+1, not j: the last slice must end at u_rep, not wrap back to 0
+        float u0 = u_rep * (float)i       / (float)segments;
+        float u1 = u_rep * (float)(i + 1) / (float)segments;
+        glm::vec2 t00(u0, 0.0f), t10(u1, 0.0f), t11(u1, v_rep), t01(u0, v_rep);
 
-        // caps: flat
-        push_tri(out, c0, ring0[j], ring0[i], color, back, back, back);
-        push_tri(out, c1, ring1[i], ring1[j], color, front, front, front);
-      }
-  }
+        push_tri(out, ring0[i], ring0[j], ring1[j], wall, side_n[i], side_n[j], side_n[j], t00, t10, t11);
+        push_tri(out, ring0[i], ring1[j], ring1[i], wall, side_n[i], side_n[j], side_n[i], t00, t11, t01);
+
+        // caps: flat, mapped as a disc
+        glm::vec2 mid(0.5f, 0.5f);
+        push_tri(out, c0, ring0[j], ring0[i], color, back, back, back, mid, disc[j], disc[i]);
+        push_tri(out, c1, ring1[i], ring1[j], color, front, front, front, mid, disc[i], disc[j]);
+      } 
+  }                    
 
   // -- grid --
 
@@ -105,8 +121,9 @@ namespace drg
           glm::vec4 a(x0, 0.0f, z0, 1.0f), b(x0, 0.0f, z1, 1.0f);
           glm::vec4 c(x1, 0.0f, z1, 1.0f), d(x1, 0.0f, z0, 1.0f);
 
-          push_tri(out, a, b, c, col, up, up, up);
-          push_tri(out, a, c, d, col, up, up, up);
+          glm::vec2 ta(i, j), tb(i, j + 1), tc(i + 1, j + 1), td(i + 1, j);
+          push_tri(out, a, b, c, col, up, up, up, ta, tb, tc);
+          push_tri(out, a, c, d, col, up, up, up, ta, tc, td);
         }
-  }  
+  }
 }

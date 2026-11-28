@@ -1,6 +1,7 @@
 #include "dragon.hpp"
 #include <algorithm>
 #include <cmath>
+#include "textures.hpp"
 
 GLuint shaderProgram;
 
@@ -33,6 +34,13 @@ void initBuffersGL(void)
   uModelMatrix = glGetUniformLocation(shaderProgram, "uModelMatrix");
   uEyePos = glGetUniformLocation(shaderProgram, "uEyePos");
   uSpecular = glGetUniformLocation(shaderProgram, "uSpecular");  
+
+  texCoord = glGetAttribLocation(shaderProgram, "texCoord");
+  uUseTexture = glGetUniformLocation(shaderProgram, "uUseTexture");
+  uTexture = glGetUniformLocation(shaderProgram, "uTexture");
+
+  glUniform1i(uTexture, 0);       // sampler reads texture unit 0
+  drg::init_textures();           // before build_spine, which attaches tex_test
 
   spine = drg::build_spine();
   wing_rig = drg::build_wings(spine.chains[drg::TORSO].joints.back());   // wings ride on the chest  

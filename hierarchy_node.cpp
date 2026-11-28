@@ -1,18 +1,19 @@
 #include "hierarchy_node.hpp"
 #include "glm/glm.hpp"
 #include <algorithm>
+#include <cassert>
 
-extern GLuint vPosition, vColor, vNormal, uModelViewProjectMatrix, uNormalMatrix, uModelMatrix;
+extern GLuint vPosition, vColor, vNormal, texCoord, uModelViewProjectMatrix, uNormalMatrix, uModelMatrix, uUseTexture;
 extern glm::mat4 view_matrix, projection_matrix;
 
 namespace drg
 {
-  HNode::HNode(HNode* a_parent, const std::string& a_name,
-               const Mesh& a_mesh,
-               GLfloat atx, GLfloat aty, GLfloat atz)
+  HNode::HNode(HNode* a_parent, const std::string& a_name, const Mesh& a_mesh,
+               GLfloat atx, GLfloat aty, GLfloat atz, GLuint a_texture)
   {
     name = a_name;
     num_vertices = (GLuint)a_mesh.size();
+    texture_id = a_texture;
 
     std::size_t pos_size = a_mesh.positions.size() * sizeof(glm::vec4);
     std::size_t col_size = a_mesh.colors.size()    * sizeof(glm::vec4);
@@ -24,11 +25,15 @@ namespace drg
     glBindVertexArray(vao);
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
 
-    // buffer layout: [positions | colors | normals]
-    glBufferData(GL_ARRAY_BUFFER, pos_size + col_size + nrm_size, NULL, GL_STATIC_DRAW);
+    assert(a_mesh.texcoords.size() == a_mesh.positions.size());   // a mesh without UVs would read garbage
+    std::size_t tex_size = a_mesh.texcoords.size() * sizeof(glm::vec2);
+
+    // buffer layout: [positions | colors | normals | texcoords]
+    glBufferData(GL_ARRAY_BUFFER, pos_size + col_size + nrm_size + tex_size, NULL, GL_STATIC_DRAW);
     glBufferSubData(GL_ARRAY_BUFFER, 0, pos_size, a_mesh.positions.data());
     glBufferSubData(GL_ARRAY_BUFFER, pos_size, col_size, a_mesh.colors.data());
     glBufferSubData(GL_ARRAY_BUFFER, pos_size + col_size, nrm_size, a_mesh.normals.data());
+    glBufferSubData(GL_ARRAY_BUFFER, pos_size + col_size + nrm_size, tex_size, a_mesh.texcoords.data());
 
     glEnableVertexAttribArray(vPosition);
     glVertexAttribPointer(vPosition, 4, GL_FLOAT, GL_FALSE, 0, BUFFER_OFFSET(0));
@@ -39,6 +44,9 @@ namespace drg
     glEnableVertexAttribArray(vNormal);
     glVertexAttribPointer(vNormal, 4, GL_FLOAT, GL_FALSE, 0, BUFFER_OFFSET(pos_size + col_size));
 
+    glEnableVertexAttribArray(texCoord);
+    glVertexAttribPointer(texCoord, 2, GL_FLOAT, GL_FALSE, 0, BUFFER_OFFSET(pos_size + col_size + nrm_size));
+    
     if (a_parent == NULL)
       parent = NULL;
     else
@@ -99,6 +107,15 @@ namespace drg
     glUniformMatrix3fv(uNormalMatrix, 1, GL_FALSE, glm::value_ptr(nm));
     glUniformMatrix4fv(uModelMatrix, 1, GL_FALSE, glm::value_ptr(world_matrix));
     
+    if (texture_id != 0)
+      {
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, texture_id);
+        glUniform1i(uUseTexture, 1);
+      }
+    else
+      glUniform1i(uUseTexture, 0);
+
     glBindVertexArray(vao);
     glDrawArrays(GL_TRIANGLES, 0, num_vertices);
   }

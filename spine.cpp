@@ -3,12 +3,15 @@
 #include "glm/gtc/matrix_transform.hpp"
 #include <algorithm>
 #include <iostream>
+#include "textures.hpp"
 
 namespace drg
 {
   namespace spine_params
   {
     const int RADIAL = 16;
+
+    const float TEX_TILE = 4.0f;
 
     // alternate segments are drawn slightly darker so the joints are visible
     const glm::vec4 TORSO_COLOR(0.25f, 0.55f, 0.30f, 1.0f);
@@ -102,14 +105,14 @@ namespace drg
         {
           float k = (i % 2 == 0) ? 1.0f : 0.85f;
           glm::vec4 c(glm::vec3(color) * k, color.a);
-          generate_frustum(radii[i], radii[i + 1], seg_len, spine_params::RADIAL, c, seg);
+          generate_frustum(radii[i], radii[i + 1], seg_len, spine_params::RADIAL, c, seg, spine_params::TEX_TILE);
 
           mesh.clear();
           if (dir > 0.0f) mesh.append(seg);
           else            mesh.append(seg, turn_around);
 
           glm::vec3 at = (i == 0) ? attach : glm::vec3(0.0f, 0.0f, dir * seg_len);
-          HNode* node = new HNode(prev, name + std::to_string(i), mesh, at.x, at.y, at.z);
+          HNode* node = new HNode(prev, name + std::to_string(i), mesh, at.x, at.y, at.z, tex_test);
           node->set_rotation_limits(-max_pitch, max_pitch, -max_yaw, max_yaw, 0.0f, 0.0f);
 
           chain.joints.push_back(node);

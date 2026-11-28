@@ -30,6 +30,7 @@ namespace drg
 
     GLuint num_vertices;
     GLuint vao, vbo;
+    GLuint texture_id;   // 0 = untextured
 
     glm::mat4 rotation;
     glm::mat4 translation;
@@ -43,9 +44,8 @@ namespace drg
     void update_matrices();
 
   public:
-    HNode(HNode* a_parent, const std::string& a_name,
-          const Mesh& a_mesh,
-          GLfloat atx, GLfloat aty, GLfloat atz);
+    HNode(HNode* a_parent, const std::string& a_name, const Mesh& a_mesh,
+          GLfloat atx, GLfloat aty, GLfloat atz, GLuint a_texture = 0);
 
     void set_rotation_limits(GLfloat rxmin, GLfloat rxmax,
                              GLfloat rymin, GLfloat rymax,
@@ -53,6 +53,7 @@ namespace drg
 
     //! Orientation of the node frame at joint angle 0 (e.g. which way the bone points)
     void set_rest(const glm::mat4& r) { rest = r; }
+    void set_texture(GLuint t) { texture_id = t; }
 
     void add_child(HNode*);
 
