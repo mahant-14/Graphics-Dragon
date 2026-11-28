@@ -6,7 +6,7 @@
 
 namespace drg
 {
-  GLuint tex_test = 0, tex_scales = 0, tex_eye = 0;
+  GLuint tex_test = 0, tex_scales = 0, tex_eye = 0, tex_membrane = 0;
 
   static GLuint upload(const std::vector<unsigned char>& px, int size, int channels)
     {
@@ -124,10 +124,58 @@ namespace drg
     return upload(px, size, 3);
   }
 
+  // feature point of cell (a, b): jittered, hashed from the wrapped id so the tile is periodic
+  static void membrane_cell(int a, int b, int N, float& cx, float& cy, unsigned& h)
+  {
+    int wa = ((a % N) + N) % N, wb = ((b % N) + N) % N;
+    h = hash2(wa, wb);
+    cx = a + 0.5f + 0.6f * ((h & 255) / 255.0f - 0.5f);
+    cy = b + 0.5f + 0.6f * (((h >> 8) & 255) / 255.0f - 0.5f);
+  }
+
+  static GLuint make_membrane(int size, int N)
+  {
+    const float TWO_PI = 6.2831853f;
+    std::vector<unsigned char> px(size * size * 4);      // rgb = skin, a = vein ridge height
+    for (int y = 0; y < size; ++y)
+      for (int x = 0; x < size; ++x)
+        {
+          float u = (x + 0.5f) / size, v = (y + 0.5f) / size;
+          float fx = u * N, fy = v * N;
+          int a0 = (int)floorf(fx), b0 = (int)floorf(fy);
+
+          float f1 = 1e9f, f2 = 1e9f;
+          unsigned hid = 0;
+          for (int b = b0 - 1; b <= b0 + 1; ++b)
+            for (int a = a0 - 1; a <= a0 + 1; ++a)
+              {
+                float cx, cy; unsigned h;
+                membrane_cell(a, b, N, cx, cy, h);
+                float d = sqrtf((fx - cx) * (fx - cx) + (fy - cy) * (fy - cy));
+                if (d < f1)      { f2 = f1; f1 = d; hid = h; }
+                else if (d < f2) { f2 = d; }
+              }
+
+          float vein  = 1.0f - smooth(0.0f, 0.14f, f2 - f1);        // 1 on a cell border
+          float patch = 0.88f + 0.12f * (float)((hid >> 16) & 255) / 255.0f;
+          float mott  = 0.93f + 0.07f * sinf(TWO_PI * 2.0f * u + 1.3f) * sinf(TWO_PI * 2.0f * v + 0.4f);
+
+          glm::vec3 col = glm::vec3(patch * mott);
+          col = col * (1.0f - vein) + glm::vec3(0.50f, 0.28f, 0.36f) * vein;
+
+          int k = 4 * (y * size + x);
+          for (int c = 0; c < 3; ++c)
+            px[k + c] = (unsigned char)(std::min(1.0f, std::max(0.0f, col[c])) * 255.0f);
+          px[k + 3] = (unsigned char)(0.35f * vein * 255.0f);
+        }
+    return upload(px, size, 4);
+  }
+
   void init_textures()
   {
     tex_test   = make_checker(64, 32);
     tex_scales = make_scales(256, 4);
     tex_eye = make_eye(128);
+    tex_membrane = make_membrane(256, 6);
   }
 }
