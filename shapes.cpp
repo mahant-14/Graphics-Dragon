@@ -128,4 +128,41 @@ namespace drg
           push_tri(out, a, c, d, col, up, up, up, ta, tc, td);
         }
   }
+
+  void generate_sphere(float radius, int stacks, int slices,
+                      const glm::vec4& color, Mesh& out)
+  {
+    out.clear();
+    if (stacks < 2) stacks = 2;
+    if (slices < 3) slices = 3;
+
+    auto vert = [&](float phi, float theta, glm::vec4& p, glm::vec4& n, glm::vec2& t)
+    {
+      float sp = sinf(phi);
+      n = glm::vec4(sp * cosf(theta), cosf(phi), sp * sinf(theta), 0.0f);
+      p = glm::vec4(radius * n.x, radius * n.y, radius * n.z, 1.0f);
+      t = glm::vec2(theta / (2.0f * PI), 1.0f - phi / PI);
+    };
+
+    for (int i = 0; i < stacks; ++i)
+      {
+        float phi0 = PI * (float)i       / (float)stacks;
+        float phi1 = PI * (float)(i + 1) / (float)stacks;
+        for (int j = 0; j < slices; ++j)
+          {
+            float th0 = 2.0f * PI * (float)j       / (float)slices;
+            float th1 = 2.0f * PI * (float)(j + 1) / (float)slices;
+
+            glm::vec4 p00, p01, p10, p11, n00, n01, n10, n11;
+            glm::vec2 t00, t01, t10, t11;
+            vert(phi0, th0, p00, n00, t00);
+            vert(phi0, th1, p01, n01, t01);
+            vert(phi1, th0, p10, n10, t10);
+            vert(phi1, th1, p11, n11, t11);
+
+            if (i != stacks - 1) push_tri(out, p00, p11, p10, color, n00, n11, n10, t00, t11, t10);
+            if (i != 0)          push_tri(out, p00, p01, p11, color, n00, n01, n11, t00, t01, t11);
+          }
+      }
+  }
 }

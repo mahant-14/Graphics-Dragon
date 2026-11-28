@@ -40,6 +40,11 @@ namespace drg
   //! size = side length, tiles = tiles per side
   void generate_grid(float size, int tiles,
                      const glm::vec4& color_a, const glm::vec4& color_b, Mesh& out);
+
+  //! Sphere centred on the origin, pole axis +Y. u = theta / 2pi around Y, v = 1 - phi / pi from the
+  //! top. The +Z point is at (u, v) = (0.25, 0.5). Normals point outward; triangles are CCW from outside.
+  void generate_sphere(float radius, int stacks, int slices,
+                      const glm::vec4& color, Mesh& out);
 }
 
 #endif

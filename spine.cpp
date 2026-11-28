@@ -51,6 +51,10 @@ namespace drg
     const float HORN_R0 = 0.35f, HORN_R1 = 0.05f, HORN_LEN = 3.5f;
     const float HORN_UP = 35.0f, HORN_SPLAY = 25.0f;
     const glm::vec3 HORN_BASE(0.9f, 1.1f, 0.8f);
+
+    // -- eye --
+    const float EYE_R = 0.55f, EYE_YAW = 55.0f;           // yaw turns the pupil outward
+    const glm::vec3 EYE_POS(1.15f, 0.5f, 2.3f);           // head frame, x mirrored per side
   }
 
   namespace
@@ -70,10 +74,11 @@ namespace drg
 
     // one cone, transformed by M, appended to dst
     void add_cone(Mesh& dst, float r0, float r1, float len,
-                  const glm::vec4& color, const glm::mat4& M)
+              const glm::vec4& color, const glm::mat4& M,
+              float u_rep = 1.0f, float v0 = 0.0f, float v1 = 1.0f)
     {
       Mesh tmp;
-      generate_frustum(r0, r1, len, spine_params::RADIAL, color, tmp);
+      generate_frustum(r0, r1, len, spine_params::RADIAL, color, tmp, u_rep, v0, v1);
       dst.append(tmp, M);
     }
 
@@ -136,37 +141,58 @@ namespace drg
 
   namespace
   {
-    // head + jaw on the tip of the neck; returns the jaw node
-    HNode* build_head(HNode* neck_tip, Chain& chain)
+    // head + jaw + horns + eyes on the tip of the neck; returns the jaw node.
+    // v_start: where the neck's v ended, so the scale lattice continues over the head.
+    HNode* build_head(HNode* neck_tip, Chain& chain, float v_start)
     {
       using namespace spine_params;
       const glm::vec3 X(1.0f, 0.0f, 0.0f), Y(0.0f, 1.0f, 0.0f);
 
+      float s_skull = frustum_v_span(SKULL_R0, SKULL_R1, SKULL_LEN, BODY_U_REP);
+      float s_snout = frustum_v_span(SNOUT_R0, SNOUT_R1, SNOUT_LEN, BODY_U_REP);
+      float s_jaw   = frustum_v_span(JAW_R0,   JAW_R1,   JAW_LEN,   BODY_U_REP);
+
       Mesh mesh;
       add_cone(mesh, SKULL_R0, SKULL_R1, SKULL_LEN, HEAD_COLOR,
-               move(glm::vec3(0.0f, SKULL_Y, 0.0f)) * scale_xyz(1.0f, SKULL_SY, 1.0f));
+              move(glm::vec3(0.0f, SKULL_Y, 0.0f)) * scale_xyz(1.0f, SKULL_SY, 1.0f),
+              BODY_U_REP, v_start, v_start + s_skull);
       add_cone(mesh, SNOUT_R0, SNOUT_R1, SNOUT_LEN, HEAD_COLOR,
-               move(glm::vec3(0.0f, SNOUT_Y, SKULL_LEN)) * scale_xyz(SNOUT_SX, SNOUT_SY, 1.0f));
+              move(glm::vec3(0.0f, SNOUT_Y, SKULL_LEN)) * scale_xyz(SNOUT_SX, SNOUT_SY, 1.0f),
+              BODY_U_REP, v_start + s_skull, v_start + s_skull + s_snout);
 
-      // horns: +Z cone -> tilt up (negative rx) -> swing to point backward, splayed outward
-      for (int side = -1; side <= 1; side += 2)
-      {
-        float phi = 180.0f - side * HORN_SPLAY;      // side = +1 is the +X horn
-        glm::mat4 M = move(glm::vec3(side * HORN_BASE.x, HORN_BASE.y, HORN_BASE.z))
-                    * turn(phi, Y) * turn(-HORN_UP, X);
-        add_cone(mesh, HORN_R0, HORN_R1, HORN_LEN, HORN_COLOR, M);
-      }
-
-      HNode* head = new HNode(neck_tip, "head", mesh, 0.0f, 0.0f, NECK_LEN);
+      HNode* head = new HNode(neck_tip, "head", mesh, 0.0f, 0.0f, NECK_LEN, tex_scales);
       head->set_rotation_limits(-HEAD_PITCH, HEAD_PITCH, -HEAD_YAW, HEAD_YAW, 0.0f, 0.0f);
       chain.dir = +1.0f;
       chain.joints.push_back(head);
 
+      // horns: own node so they stay smooth and untextured.
+      // +Z cone -> tilt up (negative rx) -> swing to point backward, splayed outward
+      Mesh horns;
+      for (int side = -1; side <= 1; side += 2)
+        {
+          float phi = 180.0f - side * HORN_SPLAY;      // side = +1 is the +X horn
+          glm::mat4 M = move(glm::vec3(side * HORN_BASE.x, HORN_BASE.y, HORN_BASE.z))
+                      * turn(phi, Y) * turn(-HORN_UP, X);
+          add_cone(horns, HORN_R0, HORN_R1, HORN_LEN, HORN_COLOR, M);
+        }
+      new HNode(head, "horns", horns, 0.0f, 0.0f, 0.0f);
+
+      // eyes: the painted front of the ball faces +Z, the rest rotation turns it outward
+      Mesh ball;
+      generate_sphere(EYE_R, 16, 24, glm::vec4(1.0f), ball);
+      for (int side = -1; side <= 1; side += 2)
+        {
+          HNode* eye = new HNode(head, side > 0 ? "eye_r" : "eye_l", ball,
+                                side * EYE_POS.x, EYE_POS.y, EYE_POS.z, tex_eye);
+          eye->set_rest(turn(side * EYE_YAW, Y));
+        }
+
       // jaw: hangs off the hinge, extends along +Z, rest pose slightly lifted
       mesh.clear();
       add_cone(mesh, JAW_R0, JAW_R1, JAW_LEN, JAW_COLOR,
-               turn(-JAW_LIFT, X) * scale_xyz(JAW_SX, JAW_SY, 1.0f));
-      HNode* jaw = new HNode(head, "jaw", mesh, JAW_HINGE.x, JAW_HINGE.y, JAW_HINGE.z);
+              turn(-JAW_LIFT, X) * scale_xyz(JAW_SX, JAW_SY, 1.0f),
+              BODY_U_REP, 0.0f, s_jaw);
+      HNode* jaw = new HNode(head, "jaw", mesh, JAW_HINGE.x, JAW_HINGE.y, JAW_HINGE.z, tex_scales);
       jaw->set_rotation_limits(0.0f, JAW_MAX, 0.0f, 0.0f, 0.0f, 0.0f);
       return jaw;
     }
@@ -236,6 +262,7 @@ namespace drg
     Chain body = build_chain(NULL, "torso", std::vector<float>{PELVIS_R0, PELVIS_R1, CHEST_R1},
                             TORSO_LEN, +1.0f, glm::vec3(0.0f), TORSO_COLOR,
                             CHEST_PITCH, CHEST_YAW, 0.0f, &chest_v);
+
     s.root = body.joints.front();
     s.root->set_rotation_limits(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
     body.joints.erase(body.joints.begin());
@@ -243,16 +270,17 @@ namespace drg
     HNode* chest = s.chains[TORSO].joints.back();
 
     // neck: hangs off the far end of the chest segment
+    float neck_v = 0.0f;
     s.chains[NECK] = build_chain(chest, "neck", taper(CHEST_R1, NECK_R1, NECK_COUNT),
                                 NECK_LEN, +1.0f, glm::vec3(0.0f, 0.0f, TORSO_LEN),
-                                NECK_COLOR, NECK_PITCH, NECK_YAW, chest_v);
+                                NECK_COLOR, NECK_PITCH, NECK_YAW, chest_v, &neck_v);
 
     s.chains[TAIL] = build_chain(s.root, "tail", taper(PELVIS_R0, TAIL_R1, TAIL_COUNT),
                                 TAIL_LEN, -1.0f, glm::vec3(0.0f),
                                 TAIL_COLOR, TAIL_PITCH, TAIL_YAW, 0.0f);
 
     // head + jaw: on the far end of the last neck segment
-    s.jaw = build_head(s.chains[NECK].joints.back(), s.chains[HEAD]);
+    s.jaw = build_head(s.chains[NECK].joints.back(), s.chains[HEAD], neck_v);
     return s;
   }
 }

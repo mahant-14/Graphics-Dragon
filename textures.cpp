@@ -2,10 +2,11 @@
 #include <vector>
 #include <cmath>
 #include <algorithm>
+#include <glm/glm.hpp>
 
 namespace drg
 {
-  GLuint tex_test = 0, tex_scales = 0;
+  GLuint tex_test = 0, tex_scales = 0, tex_eye = 0;
 
   static GLuint upload(const std::vector<unsigned char>& px, int size, int channels)
     {
@@ -89,9 +90,44 @@ namespace drg
     return upload(px, size, 4);
   }
 
+  // front of the eye (+Z) is at (u, v) = (0.25, 0.5) in the sphere's UV layout
+  static GLuint make_eye(int size)
+  {
+    const float PI = 3.14159265f;
+    std::vector<unsigned char> px(size * size * 3);
+    for (int y = 0; y < size; ++y)
+      for (int x = 0; x < size; ++x)
+        {
+          float u = (x + 0.5f) / size, v = (y + 0.5f) / size;
+          float theta = 2.0f * PI * u, phi = PI * (1.0f - v);
+          float nx = sinf(phi) * cosf(theta), ny = cosf(phi), nz = sinf(phi) * sinf(theta);
+          float rho = sqrtf(nx * nx + ny * ny);        // sine of the angle from the front point
+
+          glm::vec3 rim(0.30f, 0.20f, 0.04f);
+          glm::vec3 col = rim;
+          if (nz > 0.0f)
+            {
+              float t = smooth(0.12f, 0.62f, rho);
+              float streak = 1.0f + 0.10f * sinf(28.0f * atan2f(ny, nx));
+              glm::vec3 iris = (glm::vec3(0.75f, 0.25f, 0.02f) * (1.0f - t)
+                              + glm::vec3(1.00f, 0.85f, 0.15f) * t) * streak;
+              float in_iris = 1.0f - smooth(0.62f, 0.70f, rho);
+              col = rim * (1.0f - in_iris) + iris * in_iris;
+
+              float e = (nx / 0.13f) * (nx / 0.13f) + (ny / 0.50f) * (ny / 0.50f);
+              col *= smooth(0.8f, 1.0f, e);            // 0 inside the slit, 1 outside
+            }
+          int k = 3 * (y * size + x);
+          for (int c = 0; c < 3; ++c)
+            px[k + c] = (unsigned char)(std::min(1.0f, std::max(0.0f, col[c])) * 255.0f);
+        }
+    return upload(px, size, 3);
+  }
+
   void init_textures()
   {
     tex_test   = make_checker(64, 32);
     tex_scales = make_scales(256, 4);
+    tex_eye = make_eye(128);
   }
 }

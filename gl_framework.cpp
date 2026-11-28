@@ -100,6 +100,9 @@ namespace drg
                      : (mods & GLFW_MOD_SHIFT)   ? drg::WHOLE_CHAIN
                                                  : drg::ONE_JOINT;
     const float STEP = 3.0f;
+    // jaw: J opens, Shift+J closes (limits 0..40 are enforced by the node)
+    if (key == GLFW_KEY_J) { spine.open_jaw((mods & GLFW_MOD_SHIFT) ? -STEP : STEP); return; }
+    
     // for the wings: UP/DOWN = flap up/down, LEFT/RIGHT = sweep back/forward
     auto bend = [&](float p, float y)
       {
