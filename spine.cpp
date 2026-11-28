@@ -11,7 +11,9 @@ namespace drg
   {
     const int RADIAL = 16;
 
-    const float TEX_TILE = 8.0f;
+    // scales around the body: 4 scales per tile, so BODY_U_REP * 4 around every segment.
+    // Scale pitch is about circumference / (4 * BODY_U_REP), e.g. 2.1 units at r = 4, 0.7 at r = 1.3.
+    const float BODY_U_REP = 3.0f;
 
     // alternate segments are drawn slightly darker so the joints are visible
     const glm::vec4 TORSO_COLOR(0.25f, 0.55f, 0.30f, 1.0f);
@@ -90,7 +92,7 @@ namespace drg
     Chain build_chain(HNode* parent, const std::string& name,
                       const std::vector<float>& radii, float seg_len, float dir,
                       const glm::vec3& attach, const glm::vec4& color,
-                      float max_pitch, float max_yaw)
+                      float max_pitch, float max_yaw, float v_start, float* v_end = NULL)
     {
       Chain chain;
       chain.dir = dir;
@@ -101,11 +103,19 @@ namespace drg
       HNode* prev = parent;
       int count = (int)radii.size() - 1;
 
+      float v = v_start;
+
       for (int i = 0; i < count; ++i)
         {
-          float k = (i % 2 == 0) ? 1.0f : 0.85f;
+          float k = (i % 2 == 0) ? 1.0f : 0.95f;
           glm::vec4 c(glm::vec3(color) * k, color.a);
-          generate_frustum(radii[i], radii[i + 1], seg_len, spine_params::RADIAL, c, seg, spine_params::TEX_TILE);
+
+          float span = frustum_v_span(radii[i], radii[i + 1], seg_len, spine_params::BODY_U_REP);
+          if (dir > 0.0f) generate_frustum(radii[i], radii[i + 1], seg_len, spine_params::RADIAL, c, seg,
+                                          spine_params::BODY_U_REP, v, v + span);
+          else            generate_frustum(radii[i], radii[i + 1], seg_len, spine_params::RADIAL, c, seg,
+                                          -spine_params::BODY_U_REP, v, v - span);   // tail: see "pelvis junction"
+          v += dir * span;
 
           mesh.clear();
           if (dir > 0.0f) mesh.append(seg);
@@ -118,6 +128,8 @@ namespace drg
           chain.joints.push_back(node);
           prev = node;
         }
+
+      if (v_end) *v_end = v;
       return chain;
     }
   }
@@ -220,11 +232,10 @@ namespace drg
     using namespace spine_params;
     Spine s;
 
-    // pelvis + chest as one +Z chain; the pelvis becomes the fixed root
-    Chain body = build_chain(NULL, "torso",
-                             std::vector<float>{PELVIS_R0, PELVIS_R1, CHEST_R1},
-                             TORSO_LEN, +1.0f, glm::vec3(0.0f), TORSO_COLOR,
-                             CHEST_PITCH, CHEST_YAW);
+    float chest_v = 0.0f;
+    Chain body = build_chain(NULL, "torso", std::vector<float>{PELVIS_R0, PELVIS_R1, CHEST_R1},
+                            TORSO_LEN, +1.0f, glm::vec3(0.0f), TORSO_COLOR,
+                            CHEST_PITCH, CHEST_YAW, 0.0f, &chest_v);
     s.root = body.joints.front();
     s.root->set_rotation_limits(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
     body.joints.erase(body.joints.begin());
@@ -233,13 +244,12 @@ namespace drg
 
     // neck: hangs off the far end of the chest segment
     s.chains[NECK] = build_chain(chest, "neck", taper(CHEST_R1, NECK_R1, NECK_COUNT),
-                                 NECK_LEN, +1.0f, glm::vec3(0.0f, 0.0f, TORSO_LEN),
-                                 NECK_COLOR, NECK_PITCH, NECK_YAW);
+                                NECK_LEN, +1.0f, glm::vec3(0.0f, 0.0f, TORSO_LEN),
+                                NECK_COLOR, NECK_PITCH, NECK_YAW, chest_v);
 
-    // tail: hangs off the pelvis origin and runs along -Z
     s.chains[TAIL] = build_chain(s.root, "tail", taper(PELVIS_R0, TAIL_R1, TAIL_COUNT),
-                                 TAIL_LEN, -1.0f, glm::vec3(0.0f),
-                                 TAIL_COLOR, TAIL_PITCH, TAIL_YAW);
+                                TAIL_LEN, -1.0f, glm::vec3(0.0f),
+                                TAIL_COLOR, TAIL_PITCH, TAIL_YAW, 0.0f);
 
     // head + jaw: on the far end of the last neck segment
     s.jaw = build_head(s.chains[NECK].joints.back(), s.chains[HEAD]);

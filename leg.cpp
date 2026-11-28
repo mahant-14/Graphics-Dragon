@@ -12,7 +12,7 @@ namespace drg
     const glm::vec4 LEG_COLOR(0.35f, 0.50f, 0.30f, 1.0f);
     const glm::vec4 TOE_COLOR(0.85f, 0.80f, 0.60f, 1.0f);
 
-    const float LEG_TILE = 8.0f;
+    const float LEG_U_REP = 3.0f;
 
     const glm::vec3 HIP_POS(5.0f, -2.5f, 6.0f);          // pelvis frame, x mirrored per side
 
@@ -42,10 +42,11 @@ namespace drg
       return n;
     }
 
-    Mesh cone(float r0, float r1, float len, const glm::vec4& color, float tile = 0.0f)
+    Mesh cone(float r0, float r1, float len, const glm::vec4& color,
+          float u_rep = 1.0f, float v0 = 0.0f, float v1 = 1.0f)
     {
       Mesh m;
-      generate_frustum(r0, r1, len, leg_params::RADIAL, color, m, tile);
+      generate_frustum(r0, r1, len, leg_params::RADIAL, color, m, u_rep, v0, v1);
       return m;
     }
 
@@ -65,16 +66,23 @@ namespace drg
       leg.chain.dir = 1.0f;
       leg.chain.yaw_flip = side;
 
-      HNode* hip = bone(pelvis, "hip", cone(THIGH_R0, THIGH_R1, THIGH_LEN, LEG_COLOR),
-                        glm::vec3(side * HIP_POS.x, HIP_POS.y, HIP_POS.z), THIGH_REST, tex_scales);
+      float s_hip  = frustum_v_span(THIGH_R0, THIGH_R1, THIGH_LEN, LEG_U_REP);
+      float s_knee = frustum_v_span(SHIN_R0,  SHIN_R1,  SHIN_LEN,  LEG_U_REP);
+      float s_ank  = frustum_v_span(META_R0,  META_R1,  META_LEN,  LEG_U_REP);
+
+      HNode* hip = bone(pelvis, "hip",
+                  cone(THIGH_R0, THIGH_R1, THIGH_LEN, LEG_COLOR, LEG_U_REP, 0.0f, s_hip),
+                  glm::vec3(side * HIP_POS.x, HIP_POS.y, HIP_POS.z), THIGH_REST, tex_scales);
       limit(hip, side, -40.0f, 40.0f, -10.0f, 35.0f);
 
-      HNode* knee = bone(hip, "knee", cone(SHIN_R0, SHIN_R1, SHIN_LEN, shade(LEG_COLOR)),
-                         glm::vec3(0.0f, 0.0f, THIGH_LEN), SHIN_REST, tex_scales);
+      HNode* knee = bone(hip, "knee",
+                   cone(SHIN_R0, SHIN_R1, SHIN_LEN, shade(LEG_COLOR), LEG_U_REP, s_hip, s_hip + s_knee),
+                   glm::vec3(0.0f, 0.0f, THIGH_LEN), SHIN_REST, tex_scales);
       limit(knee, side, -35.0f, 45.0f, 0.0f, 0.0f);
 
-      HNode* ankle = bone(knee, "ankle", cone(META_R0, META_R1, META_LEN, LEG_COLOR),
-                          glm::vec3(0.0f, 0.0f, SHIN_LEN), META_REST, tex_scales);
+      HNode* ankle = bone(knee, "ankle",
+                    cone(META_R0, META_R1, META_LEN, LEG_COLOR, LEG_U_REP, s_hip + s_knee, s_hip + s_knee + s_ank),
+                    glm::vec3(0.0f, 0.0f, SHIN_LEN), META_REST, tex_scales);
       limit(ankle, side, -30.0f, 50.0f, -10.0f, 10.0f);
 
       // three toes fanned about the toe frame's Y axis, merged into one node

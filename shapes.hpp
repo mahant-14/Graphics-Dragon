@@ -27,10 +27,14 @@ namespace drg
     void append(const Mesh& other, const glm::mat4& M);
   };
 
-  //! tile > 0: the texture repeats every `tile` units (u around the ring, v along the axis;
-  //! tiles around is rounded to an integer so the seam matches). tile = 0: one repeat in total.
+  //! UVs in texture tiles: u runs u_rep times around the ring (use an integer so the seam matches;
+  //! negative reverses direction), v runs v0 -> v1 along the axis. Defaults: one repeat in total.
   void generate_frustum(float r0, float r1, float length, int segments,
-                        const glm::vec4& color, Mesh& out, float tile = 0.0f);
+                        const glm::vec4& color, Mesh& out,
+                        float u_rep = 1.0f, float v0 = 0.0f, float v1 = 1.0f);
+
+  //! How far v must advance over this frustum so texels stay square at its mean radius
+  float frustum_v_span(float r0, float r1, float length, float u_rep);
 
   //! Flat checkerboard in the XZ plane at y = 0, centred on the origin, normals +Y.
   //! size = side length, tiles = tiles per side

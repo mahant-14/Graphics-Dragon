@@ -49,7 +49,8 @@ namespace drg
   }
 
   void generate_frustum(float r0, float r1, float length, int segments,
-                        const glm::vec4& color, Mesh& out, float tile)
+                      const glm::vec4& color, Mesh& out,
+                      float u_rep, float v0, float v1)
   {
     out.clear();
     if (segments < 3) segments = 3;
@@ -58,20 +59,16 @@ namespace drg
     std::vector<glm::vec2> disc(segments);
     float dr = r1 - r0;
     float inv = 1.0f / sqrtf(length * length + dr * dr);
-    float u_rep = 1.0f, v_rep = 1.0f;
-    if (tile > 0.0f)
-      {
-        u_rep = fmaxf(1.0f, floorf(PI * (r0 + r1) / tile + 0.5f));   // 2*pi*r_mean / tile
-        v_rep = length / tile;
-      }
+
+    // rings, smooth side normals and cap UVs (this is the loop that went missing)
     for (int i = 0; i < segments; ++i)
       {
         float theta = 2.0f * PI * (float)i / (float)segments;
         float c = cosf(theta), s = sinf(theta);
-        ring0[i] = glm::vec4(r0 * c, r0 * s, 0.0f,   1.0f);
-        ring1[i] = glm::vec4(r1 * c, r1 * s, length, 1.0f);
+        ring0[i]  = glm::vec4(r0 * c, r0 * s, 0.0f,   1.0f);
+        ring1[i]  = glm::vec4(r1 * c, r1 * s, length, 1.0f);
         side_n[i] = glm::vec4(length * c * inv, length * s * inv, -dr * inv, 0.0f);
-        disc[i] = glm::vec2(0.5f + 0.5f * c, 0.5f + 0.5f * s);
+        disc[i]   = glm::vec2(0.5f + 0.5f * c, 0.5f + 0.5f * s);
       }
 
     glm::vec4 c0(0.0f, 0.0f, 0.0f,   1.0f);
@@ -86,7 +83,7 @@ namespace drg
         // u uses i+1, not j: the last slice must end at u_rep, not wrap back to 0
         float u0 = u_rep * (float)i       / (float)segments;
         float u1 = u_rep * (float)(i + 1) / (float)segments;
-        glm::vec2 t00(u0, 0.0f), t10(u1, 0.0f), t11(u1, v_rep), t01(u0, v_rep);
+        glm::vec2 t00(u0, v0), t10(u1, v0), t11(u1, v1), t01(u0, v1);
 
         push_tri(out, ring0[i], ring0[j], ring1[j], wall, side_n[i], side_n[j], side_n[j], t00, t10, t11);
         push_tri(out, ring0[i], ring1[j], ring1[i], wall, side_n[i], side_n[j], side_n[i], t00, t11, t01);
@@ -95,8 +92,13 @@ namespace drg
         glm::vec2 mid(0.5f, 0.5f);
         push_tri(out, c0, ring0[j], ring0[i], color, back, back, back, mid, disc[j], disc[i]);
         push_tri(out, c1, ring1[i], ring1[j], color, front, front, front, mid, disc[i], disc[j]);
-      } 
-  }                    
+      }
+  }
+  
+  float frustum_v_span(float r0, float r1, float length, float u_rep)
+  {
+    return fabsf(u_rep) * length / (PI * (r0 + r1));
+  }
 
   // -- grid --
 
