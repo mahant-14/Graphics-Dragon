@@ -25,6 +25,7 @@ GLuint uModelViewProjectMatrix, uNormalMatrix, uShowNormals, uFogColor;
 GLuint uKeyDir, uKeyColor, uFillDir, uFillColor, uSkyAmbient, uGroundAmbient;
 GLuint uModelMatrix, uEyePos, uSpecular;
 GLuint uUseTexture, uTexture;
+GLuint uBumpScale;                 // with the other uniform locations
 
 glm::mat4 view_matrix;
 glm::mat4 projection_matrix;
@@ -37,6 +38,9 @@ glm::vec3 c_target(0.0f, 0.0f, 0.0f);
 bool wireframe = false;
 int win_width = 1024, win_height = 768;
 bool show_normals = false;
+
+bool bump_on = true;
+const float BUMP_SCALE = 0.25f;    // relief height in world units (scale pitch is about 2)
 
 // the spine: pelvis root + torso/neck/tail chains
 drg::Spine spine;

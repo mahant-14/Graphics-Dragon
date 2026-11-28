@@ -11,7 +11,7 @@ namespace drg
   {
     const int RADIAL = 16;
 
-    const float TEX_TILE = 4.0f;
+    const float TEX_TILE = 8.0f;
 
     // alternate segments are drawn slightly darker so the joints are visible
     const glm::vec4 TORSO_COLOR(0.25f, 0.55f, 0.30f, 1.0f);
@@ -112,7 +112,7 @@ namespace drg
           else            mesh.append(seg, turn_around);
 
           glm::vec3 at = (i == 0) ? attach : glm::vec3(0.0f, 0.0f, dir * seg_len);
-          HNode* node = new HNode(prev, name + std::to_string(i), mesh, at.x, at.y, at.z, tex_test);
+          HNode* node = new HNode(prev, name + std::to_string(i), mesh, at.x, at.y, at.z, tex_scales);
           node->set_rotation_limits(-max_pitch, max_pitch, -max_yaw, max_yaw, 0.0f, 0.0f);
 
           chain.joints.push_back(node);

@@ -38,6 +38,7 @@ void initBuffersGL(void)
   texCoord = glGetAttribLocation(shaderProgram, "texCoord");
   uUseTexture = glGetUniformLocation(shaderProgram, "uUseTexture");
   uTexture = glGetUniformLocation(shaderProgram, "uTexture");
+  uBumpScale = glGetUniformLocation(shaderProgram, "uBumpScale");
 
   glUniform1i(uTexture, 0);       // sampler reads texture unit 0
   drg::init_textures();           // before build_spine, which attaches tex_test
@@ -118,6 +119,7 @@ void renderGL(void)
   ground->render_tree();
 
   glUniform1f(uSpecular, 0.3f);        // slightly glossy scales
+  glUniform1f(uBumpScale, bump_on ? BUMP_SCALE : 0.0f);
   spine.root->update_world(glm::translate(glm::mat4(1.0f), dragon_pos)
                          * glm::rotate(glm::mat4(1.0f), glm::radians(dragon_heading),
                                        glm::vec3(0.0f, 1.0f, 0.0f)));
