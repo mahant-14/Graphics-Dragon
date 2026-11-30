@@ -6,8 +6,12 @@
 
 namespace drg
 {
-  //! one skin colour for the whole body, so the dragon reads as a single animal
-  const glm::vec4 BODY_COLOR(0.28f, 0.52f, 0.30f, 1.0f);
+  //! Skin colour at distance a along the body axis in the rest pose (0 = pelvis origin, + toward the
+  //! head, - toward the tail tip); belly in 0..1 blends toward a pale underside.
+  glm::vec4 body_color(float a, float belly);
+
+  //! Repaint every vertex of m: a = a0 + dir * z (local z of the mesh), belly from the normal's local -y.
+  void paint_body(Mesh& m, float a0, float dir);  
   
   //! Segments hanging one after another off a parent joint.
   struct Chain

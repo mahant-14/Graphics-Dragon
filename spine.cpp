@@ -15,11 +15,6 @@ namespace drg
     // Scale pitch is about circumference / (4 * BODY_U_REP), e.g. 2.1 units at r = 4, 0.7 at r = 1.3.
     const float BODY_U_REP = 3.0f;
 
-    // alternate segments are drawn slightly darker so the joints are visible
-    const glm::vec4 TORSO_COLOR(0.25f, 0.55f, 0.30f, 1.0f);
-    const glm::vec4 NECK_COLOR (0.30f, 0.50f, 0.80f, 1.0f);
-    const glm::vec4 TAIL_COLOR (0.85f, 0.50f, 0.20f, 1.0f);
-
     // -- torso --
     const float TORSO_LEN = 12.0f;                         // pelvis and chest each
     const float PELVIS_R0 = 4.0f, PELVIS_R1 = 5.0f, CHEST_R1 = 3.5f;
@@ -36,8 +31,6 @@ namespace drg
     const float TAIL_PITCH = 20.0f, TAIL_YAW = 25.0f;
 
     // -- head (frame: origin at the neck tip, +Z forward) --
-    const glm::vec4 HEAD_COLOR(0.75f, 0.65f, 0.25f, 1.0f);
-    const glm::vec4 JAW_COLOR (0.60f, 0.50f, 0.20f, 1.0f);
     const glm::vec4 HORN_COLOR(0.90f, 0.88f, 0.75f, 1.0f);
     const float HEAD_PITCH = 35.0f, HEAD_YAW = 40.0f;
     const float SKULL_R0 = 1.8f, SKULL_R1 = 1.5f, SKULL_LEN = 3.5f;
@@ -59,6 +52,15 @@ namespace drg
 
   namespace
   {
+    float smooth01(float t)
+    {
+      t = std::min(1.0f, std::max(0.0f, t));
+      return t * t * (3.0f - 2.0f * t);
+    }
+
+    // v advance per unit length at radius r, so texels stay square (the rate frustum_v_span integrates)
+    float dv_dz(float r, float u_rep) { return u_rep / (6.2831853f * r); }
+
     // count+1 radii, linear from r_start to r_end
     std::vector<float> taper(float r_start, float r_end, int count)
     {
@@ -74,8 +76,8 @@ namespace drg
 
     // one cone, transformed by M, appended to dst
     void add_cone(Mesh& dst, float r0, float r1, float len,
-              const glm::vec4& color, const glm::mat4& M,
-              float u_rep = 1.0f, float v0 = 0.0f, float v1 = 1.0f)
+                  const glm::vec4& color, const glm::mat4& M,
+                  float u_rep = 1.0f, float v0 = 0.0f, float v1 = 1.0f)
     {
       Mesh tmp;
       generate_frustum(r0, r1, len, spine_params::RADIAL, color, tmp, u_rep, v0, v1);
@@ -92,15 +94,14 @@ namespace drg
       return glm::rotate(glm::mat4(1.0f), glm::radians(deg), axis);
     }
 
-    // v advance per unit length at radius r, so texels stay square (same rate frustum_v_span integrates)
-    float dv_dz(float r, float u_rep) { return u_rep / (6.2831853f * r); }
-
     // radii[k] is the radius at joint k; segment i runs radii[i] -> radii[i+1].
     // dir = +1 extends along +Z, -1 along -Z (mesh rotated 180 degrees about Y).
+    // v_start: texture v at the chain's base. a_start: body coordinate of the base (see body_color).
     Chain build_chain(HNode* parent, const std::string& name,
                       const std::vector<float>& radii, float seg_len, float dir,
-                      const glm::vec3& attach, const glm::vec4& color,
-                      float max_pitch, float max_yaw, float v_start, float* v_end = NULL)
+                      const glm::vec3& attach,
+                      float max_pitch, float max_yaw,
+                      float v_start, float a_start, float* v_end = NULL)
     {
       Chain chain;
       chain.dir = dir;
@@ -108,28 +109,31 @@ namespace drg
       const glm::mat4 turn_around = glm::rotate(glm::mat4(1.0f), glm::radians(180.0f),
                                                 glm::vec3(0.0f, 1.0f, 0.0f));
       const float U = spine_params::BODY_U_REP;
+      const glm::vec4 white(1.0f);                  // placeholder: paint_body sets the real colours
       Mesh seg, ball, mesh;
       HNode* prev = parent;
       int count = (int)radii.size() - 1;
-      float v = v_start;
+      float v = v_start, a = a_start;
 
       for (int i = 0; i < count; ++i)
         {
           float span = frustum_v_span(radii[i], radii[i + 1], seg_len, U);
-          if (dir > 0.0f) generate_frustum(radii[i], radii[i + 1], seg_len, spine_params::RADIAL, color, seg,
-                                          U, v, v + span);
-          else            generate_frustum(radii[i], radii[i + 1], seg_len, spine_params::RADIAL, color, seg,
-                                          -U, v, v - span);          // tail: u and v both reversed
+          if (dir > 0.0f) generate_frustum(radii[i], radii[i + 1], seg_len, spine_params::RADIAL, white, seg,
+                                           U, v, v + span);
+          else            generate_frustum(radii[i], radii[i + 1], seg_len, spine_params::RADIAL, white, seg,
+                                           -U, v, v - span);        // tail: u and v both reversed
 
           // ball on this node's joint (not on the root): hides the wedge that opens when the joint bends.
-          // Built in the same local +Z frame as the frustum, so the tail's 180-degree turn handles it too.
+          // Built in the same local +Z frame as the frustum, so the tail's turn-around handles it too.
           if (prev != NULL)
             {
-              float s = dir * U;
-              generate_joint_ball(radii[i], 8, 16, color, ball, s, v, dv_dz(radii[i], s));
+              generate_joint_ball(radii[i], 8, 16, white, ball, dir * U, v, dir * dv_dz(radii[i], U));
               seg.append(ball);
             }
           v += dir * span;
+
+          paint_body(seg, a, dir);                  // local frame, before the tail's turn-around (y is unchanged by it)
+          a += dir * seg_len;
 
           mesh.clear();
           if (dir > 0.0f) mesh.append(seg);
@@ -156,24 +160,28 @@ namespace drg
     {
       using namespace spine_params;
       const glm::vec3 X(1.0f, 0.0f, 0.0f), Y(0.0f, 1.0f, 0.0f);
+      const glm::vec4 white(1.0f);                       // placeholder: paint_body sets the real colours
+      const float HEAD_A = 2.0f * TORSO_LEN + NECK_COUNT * NECK_LEN;   // body coordinate of the neck tip
 
       float s_skull = frustum_v_span(SKULL_R0, SKULL_R1, SKULL_LEN, BODY_U_REP);
       float s_snout = frustum_v_span(SNOUT_R0, SNOUT_R1, SNOUT_LEN, BODY_U_REP);
       float s_jaw   = frustum_v_span(JAW_R0,   JAW_R1,   JAW_LEN,   BODY_U_REP);
 
       Mesh mesh;
-      add_cone(mesh, SKULL_R0, SKULL_R1, SKULL_LEN, HEAD_COLOR,
-              move(glm::vec3(0.0f, SKULL_Y, 0.0f)) * scale_xyz(1.0f, SKULL_SY, 1.0f),
-              BODY_U_REP, v_start, v_start + s_skull);
-      add_cone(mesh, SNOUT_R0, SNOUT_R1, SNOUT_LEN, HEAD_COLOR,
-              move(glm::vec3(0.0f, SNOUT_Y, SKULL_LEN)) * scale_xyz(SNOUT_SX, SNOUT_SY, 1.0f),
-              BODY_U_REP, v_start + s_skull, v_start + s_skull + s_snout);
+      add_cone(mesh, SKULL_R0, SKULL_R1, SKULL_LEN, white,
+               move(glm::vec3(0.0f, SKULL_Y, 0.0f)) * scale_xyz(1.0f, SKULL_SY, 1.0f),
+               BODY_U_REP, v_start, v_start + s_skull);
+      add_cone(mesh, SNOUT_R0, SNOUT_R1, SNOUT_LEN, white,
+               move(glm::vec3(0.0f, SNOUT_Y, SKULL_LEN)) * scale_xyz(SNOUT_SX, SNOUT_SY, 1.0f),
+               BODY_U_REP, v_start + s_skull, v_start + s_skull + s_snout);
 
       // ball over the neck-head joint: the skull's back face is wider than the neck, so the neck side opens
       Mesh neck_ball;
-      generate_joint_ball(NECK_R1, 8, 16, BODY_COLOR, neck_ball,
+      generate_joint_ball(NECK_R1, 8, 16, white, neck_ball,
                           BODY_U_REP, v_start, dv_dz(NECK_R1, BODY_U_REP));
       mesh.append(neck_ball);
+
+      paint_body(mesh, HEAD_A, +1.0f);
 
       HNode* head = new HNode(neck_tip, "head", mesh, 0.0f, 0.0f, NECK_LEN, tex_scales);
       head->set_rotation_limits(-HEAD_PITCH, HEAD_PITCH, -HEAD_YAW, HEAD_YAW, 0.0f, 0.0f);
@@ -193,24 +201,65 @@ namespace drg
       new HNode(head, "horns", horns, 0.0f, 0.0f, 0.0f);
 
       // eyes: the painted front of the ball faces +Z, the rest rotation turns it outward
-      Mesh ball;
-      generate_sphere(EYE_R, 16, 24, glm::vec4(1.0f), ball);
+      Mesh eye_ball;
+      generate_sphere(EYE_R, 16, 24, white, eye_ball);
       for (int side = -1; side <= 1; side += 2)
         {
-          HNode* eye = new HNode(head, side > 0 ? "eye_r" : "eye_l", ball,
-                                side * EYE_POS.x, EYE_POS.y, EYE_POS.z, tex_eye);
+          HNode* eye = new HNode(head, side > 0 ? "eye_r" : "eye_l", eye_ball,
+                                 side * EYE_POS.x, EYE_POS.y, EYE_POS.z, tex_eye);
           eye->set_rest(turn(side * EYE_YAW, Y));
         }
 
       // jaw: hangs off the hinge, extends along +Z, rest pose slightly lifted
       mesh.clear();
-      add_cone(mesh, JAW_R0, JAW_R1, JAW_LEN, JAW_COLOR,
-              turn(-JAW_LIFT, X) * scale_xyz(JAW_SX, JAW_SY, 1.0f),
-              BODY_U_REP, 0.0f, s_jaw);
+      add_cone(mesh, JAW_R0, JAW_R1, JAW_LEN, white,
+               turn(-JAW_LIFT, X) * scale_xyz(JAW_SX, JAW_SY, 1.0f),
+               BODY_U_REP, 0.0f, s_jaw);
+      paint_body(mesh, HEAD_A + JAW_HINGE.z, +1.0f);
       HNode* jaw = new HNode(head, "jaw", mesh, JAW_HINGE.x, JAW_HINGE.y, JAW_HINGE.z, tex_scales);
       jaw->set_rotation_limits(0.0f, JAW_MAX, 0.0f, 0.0f, 0.0f, 0.0f);
       return jaw;
     }
+  }
+
+  // -- body colour --
+
+  glm::vec4 body_color(float a, float belly)
+  {
+    // function-local so nothing depends on static initialisation order
+    struct Stop { float a; glm::vec3 c; };
+    static const Stop stops[] = {
+      { -50.0f, glm::vec3(0.62f, 0.28f, 0.10f) },   // tail tip: burnt orange
+      { -15.0f, glm::vec3(0.55f, 0.42f, 0.15f) },   // ochre
+      {   5.0f, glm::vec3(0.25f, 0.52f, 0.28f) },   // pelvis and torso: green
+      {  30.0f, glm::vec3(0.20f, 0.42f, 0.58f) },   // neck: teal-blue
+      {  60.0f, glm::vec3(0.28f, 0.50f, 0.52f) }    // head
+    };
+    const int n = (int)(sizeof(stops) / sizeof(stops[0]));
+    static const glm::vec3 pale(0.86f, 0.78f, 0.52f);
+
+    glm::vec3 c = stops[n - 1].c;
+    if (a <= stops[0].a) c = stops[0].c;
+    else
+      for (int i = 0; i + 1 < n; ++i)
+        if (a <= stops[i + 1].a)
+          {
+            float t = smooth01((a - stops[i].a) / (stops[i + 1].a - stops[i].a));
+            c = glm::mix(stops[i].c, stops[i + 1].c, t);
+            break;
+          }
+
+    c = glm::mix(c, pale, 0.75f * belly);
+    return glm::vec4(c, 1.0f);
+  }
+
+  void paint_body(Mesh& m, float a0, float dir)
+  {
+    for (std::size_t i = 0; i < m.size(); ++i)
+      {
+        float belly = smooth01((-m.normals[i].y - 0.15f) / 0.6f);   // 1 when the surface faces down
+        m.colors[i] = body_color(a0 + dir * m.positions[i].z, belly);
+      }
   }
 
   // -- Chain --
@@ -225,7 +274,7 @@ namespace drg
   }
 
   // -- Spine --
-  
+
   static const char* chain_names[NUM_CHAINS] = {"torso", "neck", "tail", "head"};
 
   void Spine::open_jaw(float deg)
@@ -273,11 +322,11 @@ namespace drg
     using namespace spine_params;
     Spine s;
 
+    // pelvis + chest as one +Z chain; the pelvis becomes the fixed root
     float chest_v = 0.0f;
     Chain body = build_chain(NULL, "torso", std::vector<float>{PELVIS_R0, PELVIS_R1, CHEST_R1},
-                            TORSO_LEN, +1.0f, glm::vec3(0.0f), TORSO_COLOR,
-                            CHEST_PITCH, CHEST_YAW, 0.0f, &chest_v);
-
+                             TORSO_LEN, +1.0f, glm::vec3(0.0f),
+                             CHEST_PITCH, CHEST_YAW, 0.0f, 0.0f, &chest_v);
     s.root = body.joints.front();
     s.root->set_rotation_limits(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
     body.joints.erase(body.joints.begin());
@@ -287,12 +336,13 @@ namespace drg
     // neck: hangs off the far end of the chest segment
     float neck_v = 0.0f;
     s.chains[NECK] = build_chain(chest, "neck", taper(CHEST_R1, NECK_R1, NECK_COUNT),
-                                NECK_LEN, +1.0f, glm::vec3(0.0f, 0.0f, TORSO_LEN),
-                                NECK_COLOR, NECK_PITCH, NECK_YAW, chest_v, &neck_v);
+                                 NECK_LEN, +1.0f, glm::vec3(0.0f, 0.0f, TORSO_LEN),
+                                 NECK_PITCH, NECK_YAW, chest_v, 2.0f * TORSO_LEN, &neck_v);
 
+    // tail: hangs off the pelvis origin and runs along -Z
     s.chains[TAIL] = build_chain(s.root, "tail", taper(PELVIS_R0, TAIL_R1, TAIL_COUNT),
-                                TAIL_LEN, -1.0f, glm::vec3(0.0f),
-                                TAIL_COLOR, TAIL_PITCH, TAIL_YAW, 0.0f);
+                                 TAIL_LEN, -1.0f, glm::vec3(0.0f),
+                                 TAIL_PITCH, TAIL_YAW, 0.0f, 0.0f);
 
     // head + jaw: on the far end of the last neck segment
     s.jaw = build_head(s.chains[NECK].joints.back(), s.chains[HEAD], neck_v);

@@ -13,8 +13,8 @@ namespace drg
     const int MAX_VERTS = 2 * 13 * 3;              // 2 wings x 13 triangles
     const glm::vec4 SKIN_A(0.75f, 0.45f, 0.80f, 1.0f);
     const glm::vec4 SKIN_B(0.62f, 0.35f, 0.70f, 1.0f);
-    const glm::vec3 BODY_HIND (4.2f, -1.0f, 2.0f); // pelvis frame, x mirrored per side
-    const glm::vec3 BODY_CHEST(3.8f, -1.0f, 6.0f); // chest frame, x mirrored per side
+    const glm::vec3 BODY_HIND (3.6f, 2.0f, 2.0f); // pelvis frame, x mirrored per side
+    const glm::vec3 BODY_CHEST(3.6f, 2.0f, 6.0f); // chest frame, x mirrored per side
 
     const float UV_TILE = 16.0f;                   // world units per texture repeat, measured in the rest pose
 
