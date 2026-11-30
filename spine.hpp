@@ -6,6 +6,9 @@
 
 namespace drg
 {
+  //! one skin colour for the whole body, so the dragon reads as a single animal
+  const glm::vec4 BODY_COLOR(0.28f, 0.52f, 0.30f, 1.0f);
+  
   //! Segments hanging one after another off a parent joint.
   struct Chain
   {

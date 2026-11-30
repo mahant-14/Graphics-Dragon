@@ -92,6 +92,9 @@ namespace drg
       return glm::rotate(glm::mat4(1.0f), glm::radians(deg), axis);
     }
 
+    // v advance per unit length at radius r, so texels stay square (same rate frustum_v_span integrates)
+    float dv_dz(float r, float u_rep) { return u_rep / (6.2831853f * r); }
+
     // radii[k] is the radius at joint k; segment i runs radii[i] -> radii[i+1].
     // dir = +1 extends along +Z, -1 along -Z (mesh rotated 180 degrees about Y).
     Chain build_chain(HNode* parent, const std::string& name,
@@ -104,22 +107,28 @@ namespace drg
 
       const glm::mat4 turn_around = glm::rotate(glm::mat4(1.0f), glm::radians(180.0f),
                                                 glm::vec3(0.0f, 1.0f, 0.0f));
-      Mesh seg, mesh;
+      const float U = spine_params::BODY_U_REP;
+      Mesh seg, ball, mesh;
       HNode* prev = parent;
       int count = (int)radii.size() - 1;
-
       float v = v_start;
 
       for (int i = 0; i < count; ++i)
         {
-          float k = (i % 2 == 0) ? 1.0f : 0.95f;
-          glm::vec4 c(glm::vec3(color) * k, color.a);
+          float span = frustum_v_span(radii[i], radii[i + 1], seg_len, U);
+          if (dir > 0.0f) generate_frustum(radii[i], radii[i + 1], seg_len, spine_params::RADIAL, color, seg,
+                                          U, v, v + span);
+          else            generate_frustum(radii[i], radii[i + 1], seg_len, spine_params::RADIAL, color, seg,
+                                          -U, v, v - span);          // tail: u and v both reversed
 
-          float span = frustum_v_span(radii[i], radii[i + 1], seg_len, spine_params::BODY_U_REP);
-          if (dir > 0.0f) generate_frustum(radii[i], radii[i + 1], seg_len, spine_params::RADIAL, c, seg,
-                                          spine_params::BODY_U_REP, v, v + span);
-          else            generate_frustum(radii[i], radii[i + 1], seg_len, spine_params::RADIAL, c, seg,
-                                          -spine_params::BODY_U_REP, v, v - span);   // tail: see "pelvis junction"
+          // ball on this node's joint (not on the root): hides the wedge that opens when the joint bends.
+          // Built in the same local +Z frame as the frustum, so the tail's 180-degree turn handles it too.
+          if (prev != NULL)
+            {
+              float s = dir * U;
+              generate_joint_ball(radii[i], 8, 16, color, ball, s, v, dv_dz(radii[i], s));
+              seg.append(ball);
+            }
           v += dir * span;
 
           mesh.clear();
@@ -159,6 +168,12 @@ namespace drg
       add_cone(mesh, SNOUT_R0, SNOUT_R1, SNOUT_LEN, HEAD_COLOR,
               move(glm::vec3(0.0f, SNOUT_Y, SKULL_LEN)) * scale_xyz(SNOUT_SX, SNOUT_SY, 1.0f),
               BODY_U_REP, v_start + s_skull, v_start + s_skull + s_snout);
+
+      // ball over the neck-head joint: the skull's back face is wider than the neck, so the neck side opens
+      Mesh neck_ball;
+      generate_joint_ball(NECK_R1, 8, 16, BODY_COLOR, neck_ball,
+                          BODY_U_REP, v_start, dv_dz(NECK_R1, BODY_U_REP));
+      mesh.append(neck_ball);
 
       HNode* head = new HNode(neck_tip, "head", mesh, 0.0f, 0.0f, NECK_LEN, tex_scales);
       head->set_rotation_limits(-HEAD_PITCH, HEAD_PITCH, -HEAD_YAW, HEAD_YAW, 0.0f, 0.0f);

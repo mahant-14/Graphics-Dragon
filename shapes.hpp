@@ -45,6 +45,12 @@ namespace drg
   //! top. The +Z point is at (u, v) = (0.25, 0.5). Normals point outward; triangles are CCW from outside.
   void generate_sphere(float radius, int stacks, int slices,
                       const glm::vec4& color, Mesh& out);
+
+  //! Ball that hides the wedge opening at a bend: centred on the origin, pole axis +Z (the bone axis).
+  //! UVs continue a cylinder's lattice: u = u_rep * theta / 2pi, v = v_centre + dv_dz * z.
+  void generate_joint_ball(float radius, int stacks, int slices,
+                          const glm::vec4& color, Mesh& out,
+                          float u_rep, float v_centre, float dv_dz);
 }
 
 #endif
