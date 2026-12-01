@@ -170,7 +170,31 @@ namespace drg
           d = std::min(d, bone_dist(q, Bone{base, base + TOE_LEN * dir, TOE_R0, TOE_R1, 1.0f, 1.0f, 0.1f}));
         }
       return d;
-    }    
+    }
+
+    const float SPIKE_TILT = 40.0f;       // degrees back from vertical
+    const float SPIKE_GAP  = 3.0f;        // spacing along the spine
+
+    // index of the spine bone whose z-range holds z, and the body radius there (head bone excluded)
+    int spine_bone_at(float z, const std::vector<Bone>& bones, float& r)
+    {
+      for (int i = 0; i + 1 < (int)bones.size(); ++i)
+        {
+          float lo = std::min(bones[i].a.z, bones[i].b.z), hi = std::max(bones[i].a.z, bones[i].b.z);
+          if (z < lo || z > hi) continue;
+          float t = (z - bones[i].a.z) / (bones[i].b.z - bones[i].a.z);
+          r = std::max(glm::mix(bones[i].ra, bones[i].rb, t), MIN_RADIUS);
+          return i;
+        }
+      return -1;
+    }
+    
+    // flight-muscle mass on the chest, around the wing root (3, 2, 7 in the chest frame = z + 12 in the pelvis frame)
+    float shoulder_sdf(const glm::vec3& p)
+    {
+      glm::vec3 q(std::fabs(p.x), p.y, p.z);
+      return bone_dist(q, Bone{glm::vec3(1.8f, 1.2f, 16.5f), glm::vec3(4.3f, 2.3f, 20.5f), 2.4f, 1.9f, 1.0f, 0.9f});
+    }
 
     // the spine bones joined by min, plus the head (the last bone is the head's skinning bone only)
     float body_sdf(const glm::vec3& p, const std::vector<Bone>& bones)
@@ -178,6 +202,7 @@ namespace drg
       float d = head_sdf(p);
       for (std::size_t i = 0; i + 1 < bones.size(); ++i)
         d = std::min(d, bone_dist(p, bones[i]));
+      d = smin(d, shoulder_sdf(p), 1.5f);                          // flight muscles
       return smin(d, leg_sdf(p), 1.0f);                            // haunches grow out of the pelvis
     }
   }
@@ -290,7 +315,6 @@ namespace drg
               }
       }
 
-    std::cout << "Body skin: " << verts.size() << " vertices, " << mesh.size() / 3 << " triangles" << std::endl;
     return mesh;
   }
 
@@ -322,7 +346,38 @@ namespace drg
     const glm::vec4 cream(0.85f, 0.80f, 0.60f, 1.0f);              // TOE_COLOR in leg.cpp
     for (std::size_t i = 0; i < m.size(); ++i) m.colors[i] = cream;
     return m;
-  }  
+  }
+
+  Mesh build_spike_mesh(std::vector<int>& bone_of, float h)
+  {
+    const std::vector<Bone> bones = rest_bones();
+    const float tilt = glm::radians(SPIKE_TILT);
+    const glm::vec3 dir(0.0f, std::cos(tilt), -std::sin(tilt));
+    const glm::vec4 col(0.80f, 0.74f, 0.58f, 1.0f);
+    const float m = 0.3f;                                          // box margin
+
+    Mesh all;
+    bone_of.clear();
+    for (float z = 47.0f; z >= -46.0f; z -= SPIKE_GAP)
+      {
+        float r = 0.0f;
+        int bi = spine_bone_at(z, bones, r);
+        if (bi < 0) continue;
+
+        float L  = glm::clamp(0.55f * r + 0.6f, 0.9f, 3.2f);
+        float rb = 0.18f * L + 0.25f;
+        glm::vec3 base(0.0f, r - 0.35f, z), tip = base + L * dir;  // base sunk into the body
+        Bone sp{base, tip, rb, 0.1f, 1.0f, 1.0f, 0.1f};
+
+        Mesh one = extract_mesh([&](const glm::vec3& p) { return bone_dist(p, sp); },
+                                glm::vec3(-rb - m, base.y - rb - m, tip.z - m),
+                                glm::vec3( rb + m, tip.y + m,       base.z + rb + m), h);
+        for (std::size_t i = 0; i < one.size(); ++i) one.colors[i] = col;
+        all.append(one);
+        bone_of.insert(bone_of.end(), one.size(), bi);
+      }
+    return all;
+  }
 
   namespace
   {
@@ -402,6 +457,9 @@ namespace drg
     mesh.append(build_horn_mesh());                                // appended AFTER painting so these keep their colour
     const std::size_t horn_end = mesh.size();
     mesh.append(build_toe_mesh());
+    const std::size_t toe_end = mesh.size();
+    std::vector<int> spike_bone;
+    mesh.append(build_spike_mesh(spike_bone));
 
     // weight bones: the spine bones plus both legs; node_of maps each to its node index
     std::vector<Bone> wbones = bones;
@@ -421,12 +479,17 @@ namespace drg
     compute_skin_weights(mesh, wbones, node_of, idx, wgt);
 
     const float JAW = (float)bones.size(), HEAD = (float)bones.size() - 1.0f, TOES = (float)bones.size() + 7.0f;
-    for (std::size_t v = body_count; v < mesh.size(); ++v)         // jaw, horns, toes: one rigid bone each
+    for (std::size_t v = body_count; v < mesh.size(); ++v)         // jaw, horns, toes, spikes: one rigid bone each
       {
-        float bone = (v < jaw_end) ? JAW : (v < horn_end) ? HEAD : TOES + (mesh.positions[v].x < 0.0f ? 1.0f : 0.0f);
+        float bone;
+        if (v < jaw_end)        bone = JAW;
+        else if (v < horn_end)  bone = HEAD;
+        else if (v < toe_end)   bone = TOES + (mesh.positions[v].x < 0.0f ? 1.0f : 0.0f);
+        else                    bone = (float)spike_bone[v - toe_end];
         idx[v] = glm::vec4(bone, 0.0f, 0.0f, 0.0f);
         wgt[v] = glm::vec4(1.0f, 0.0f, 0.0f, 0.0f);
       }
+    std::cout << "Skin: " << mesh.size() << " vertices, " << mesh.size() / 3 << " triangles" << std::endl;
 
     count = (GLsizei)mesh.size();
     const std::size_t s4 = mesh.size() * sizeof(glm::vec4), s2 = mesh.size() * sizeof(glm::vec2);

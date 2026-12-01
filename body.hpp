@@ -24,6 +24,9 @@ namespace drg
   //! Toes of both feet in the rest pose (pelvis frame), cream, bound rigidly to the toes nodes.
   Mesh build_toe_mesh(float cell = 0.1f);  
 
+  //! Dorsal spikes along neck, torso and tail (rest pose, pelvis frame). bone_of[v] = node each vertex binds to rigidly.
+  Mesh build_spike_mesh(std::vector<int>& bone_of, float cell = 0.1f);
+
   //! The body skin, linear-blend skinned to the spine nodes.
   class Skin
   {
