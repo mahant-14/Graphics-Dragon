@@ -21,7 +21,7 @@ namespace drg
     // grid is sampled finer than this, so thinner radii would shred
     const float MIN_RADIUS = 0.5f;
 
-    struct Bone { glm::vec3 a, b; float ra, rb; };
+    struct Bone { glm::vec3 a, b; float ra, rb; float sx = 1.0f, sy = 1.0f; };
 
     // polynomial smooth minimum: blend width k, largest bulge k/4. Unused in R1 (see notes), used from R3.
     float smin(float a, float b, float k)
@@ -35,7 +35,9 @@ namespace drg
       glm::vec3 ab = bn.b - bn.a;
       float t = glm::clamp(glm::dot(p - bn.a, ab) / glm::dot(ab, ab), 0.0f, 1.0f);
       float r = std::max(glm::mix(bn.ra, bn.rb, t), MIN_RADIUS);
-      return glm::length(p - (bn.a + ab * t)) - r;
+      glm::vec3 e = p - (bn.a + ab * t);
+      e.x /= bn.sx;  e.y /= bn.sy;                       // elliptical section
+      return (glm::length(e) - r) * std::min(bn.sx, bn.sy);   // min scale keeps |grad| <= 1
     }
 
     // rest-pose bones in the pelvis frame
@@ -62,28 +64,58 @@ namespace drg
             glm::mix(PELVIS_R0, TAIL_R1, (float)k / TAIL_COUNT),
             glm::mix(PELVIS_R0, TAIL_R1, (float)(k + 1) / TAIL_COUNT));
 
-      // TEMPORARY head blob (replaced by a real skull in R3): skull + snout as one tapered capsule
+      // head bone: used ONLY for skin weights (the SDF skips it, see head_sdf)
       float tip = neck0 + NECK_COUNT * NECK_LEN;
-      bones.push_back(Bone{glm::vec3(0.0f, 0.25f, tip), glm::vec3(0.0f, 0.35f, tip + 8.5f), 1.6f, 0.7f});
+      bones.push_back(Bone{glm::vec3(0.0f, 0.2f, tip), glm::vec3(0.0f, 0.2f, tip + 8.5f), 1.0f, 1.0f});
       return bones;
     }
 
-    // every bone lies on one axis and the chain is continuous, so plain min (no smin beads)
+    float head_z() { return 2.0f * spine_params::TORSO_LEN + spine_params::NECK_COUNT * spine_params::NECK_LEN; }
+
+    // upper head in the pelvis frame: skull + snout (min, collinear), brows and cheeks (smin)
+    float head_sdf(const glm::vec3& p)
+    {
+      const float z0 = head_z();
+      glm::vec3 q(std::fabs(p.x), p.y, p.z);              // mirror: features are written for +X
+      auto cap = [&](const glm::vec3& pt, const glm::vec3& a, const glm::vec3& b,
+                     float ra, float rb, float sx, float sy)
+      {
+        return bone_dist(pt, Bone{a, b, ra, rb, sx, sy});
+      };
+
+      float skull = cap(p, glm::vec3(0.0f, 0.2f, z0), glm::vec3(0.0f, 0.2f, z0 + 3.5f), 1.8f, 1.5f, 1.0f, 0.8f);
+      float snout = cap(p, glm::vec3(0.0f, 0.3f, z0 + 3.5f), glm::vec3(0.0f, 0.1f, z0 + 8.5f), 1.5f, 0.85f, 0.9f, 0.6f);
+      float d = std::min(skull, snout);
+
+      float brow  = cap(q, glm::vec3(0.7f, 1.45f, z0 + 1.4f), glm::vec3(1.4f, 1.2f, z0 + 3.5f), 0.5f, 0.4f, 1.0f, 1.0f);
+      float cheek = cap(q, glm::vec3(1.1f, -0.3f, z0 + 0.6f), glm::vec3(1.0f, -0.2f, z0 + 2.6f), 0.7f, 0.5f, 1.0f, 1.0f);
+      d = smin(d, brow, 0.6f);
+      d = smin(d, cheek, 0.6f);
+      return d;
+    }
+
+    // lower jaw: its own surface, bound rigidly to the jaw node
+    float jaw_sdf(const glm::vec3& p)
+    {
+      const float z0 = head_z();
+      return bone_dist(p, Bone{glm::vec3(0.0f, -0.9f, z0 + 0.6f), glm::vec3(0.0f, -0.85f, z0 + 7.3f),
+                               0.95f, 0.6f, 0.85f, 0.55f});
+    }
+
+    // the spine bones joined by min, plus the head (the last bone is the head's skinning bone only)
     float body_sdf(const glm::vec3& p, const std::vector<Bone>& bones)
     {
-      float d = 1e9f;
-      for (std::size_t i = 0; i < bones.size(); ++i)
+      float d = head_sdf(p);
+      for (std::size_t i = 0; i + 1 < bones.size(); ++i)
         d = std::min(d, bone_dist(p, bones[i]));
       return d;
     }
   }
 
-  Mesh build_body_mesh(float h)
-  {
-    const std::vector<Bone> bones = rest_bones();
+  using Field = std::function<float(const glm::vec3&)>;
 
-    // grid box: must contain the whole body with a margin
-    const glm::vec3 lo(-9.0f, -9.0f, -54.0f), hi(9.0f, 9.0f, 64.0f);
+  static Mesh extract_mesh(const Field& sdf, const glm::vec3& lo, const glm::vec3& hi, float h)
+  {
     int n[3], c[3];                                   // samples and cells per axis
     for (int i = 0; i < 3; ++i)
       {
@@ -98,7 +130,7 @@ namespace drg
     for (int k = 0; k < n[2]; ++k)
       for (int j = 0; j < n[1]; ++j)
         for (int i = 0; i < n[0]; ++i)
-          d[sidx(i, j, k)] = body_sdf(lo + h * glm::vec3(i, j, k), bones);
+          d[sidx(i, j, k)] = sdf(lo + h * glm::vec3(i, j, k));
 
     // 2. one vertex in every cell the surface crosses
     std::vector<int> cell_vertex((std::size_t)c[0] * c[1] * c[2], -1);
@@ -140,9 +172,9 @@ namespace drg
     for (std::size_t i = 0; i < verts.size(); ++i)
       {
         const glm::vec3& p = verts[i];
-        glm::vec3 g(body_sdf(p + glm::vec3(e, 0, 0), bones) - body_sdf(p - glm::vec3(e, 0, 0), bones),
-                    body_sdf(p + glm::vec3(0, e, 0), bones) - body_sdf(p - glm::vec3(0, e, 0), bones),
-                    body_sdf(p + glm::vec3(0, 0, e), bones) - body_sdf(p - glm::vec3(0, 0, e), bones));
+        glm::vec3 g(sdf(p + glm::vec3(e, 0, 0)) - sdf(p - glm::vec3(e, 0, 0)),
+                    sdf(p + glm::vec3(0, e, 0)) - sdf(p - glm::vec3(0, e, 0)),
+                    sdf(p + glm::vec3(0, 0, e)) - sdf(p - glm::vec3(0, 0, e)));
         float len = glm::length(g);
         norms[i] = (len > 1e-8f) ? g / len : glm::vec3(0.0f, 1.0f, 0.0f);
       }
@@ -191,6 +223,19 @@ namespace drg
     std::cout << "Body skin: " << verts.size() << " vertices, " << mesh.size() / 3 << " triangles" << std::endl;
     return mesh;
   }
+
+  Mesh build_body_mesh(float h)
+  {
+    const std::vector<Bone> bones = rest_bones();
+    return extract_mesh([&](const glm::vec3& p) { return body_sdf(p, bones); },
+                        glm::vec3(-9.0f, -9.0f, -54.0f), glm::vec3(9.0f, 9.0f, 64.0f), h);
+  }
+
+  Mesh build_jaw_mesh(float h)
+  {
+    const float z0 = head_z();
+    return extract_mesh(jaw_sdf, glm::vec3(-4.0f, -4.0f, z0 - 1.0f), glm::vec3(4.0f, 2.0f, z0 + 10.0f), h);
+  }  
 
   namespace
   {
@@ -249,15 +294,23 @@ namespace drg
     for (HNode* n : spine.chains[NECK].joints) nodes.push_back(n);
     for (HNode* n : spine.chains[TAIL].joints) nodes.push_back(n);
     nodes.push_back(spine.chains[HEAD].joints[0]);                 // head
-    assert(nodes.size() == bones.size() && (int)nodes.size() <= MAX_BONES);
+    nodes.push_back(spine.jaw);                                    // bone index bones.size(): the lower jaw    
+    assert(nodes.size() == bones.size() + 1 && (int)nodes.size() <= MAX_BONES);
 
     inv_bind.clear();
     for (HNode* n : nodes) inv_bind.push_back(glm::inverse(n->get_world_matrix()));
 
     Mesh mesh = build_body_mesh(cell);
+    const std::size_t body_count = mesh.size();
+    mesh.append(build_jaw_mesh(cell));
     paint_body(mesh, 0.0f, 1.0f);                                  // pelvis frame: z is the body coordinate
     std::vector<glm::vec4> idx, wgt;
     compute_skin_weights(mesh, bones, idx, wgt);
+    for (std::size_t v = body_count; v < mesh.size(); ++v)         // jaw: rigid on the jaw bone
+      {
+        idx[v] = glm::vec4((float)bones.size(), 0.0f, 0.0f, 0.0f);
+        wgt[v] = glm::vec4(1.0f, 0.0f, 0.0f, 0.0f);
+      }
 
     count = (GLsizei)mesh.size();
     const std::size_t s4 = mesh.size() * sizeof(glm::vec4), s2 = mesh.size() * sizeof(glm::vec2);
