@@ -18,6 +18,9 @@ in vec4 vBoneWgt;
 uniform int uSkinned;
 uniform mat4 uBones[32];      // same size as MAX_BONES
 
+out vec3 restP;      // rest-pose position and normal: the texture coordinates of the skin
+out vec3 restN;
+
 void main (void)
 {
   vec4 pos = vPosition;
@@ -30,6 +33,8 @@ void main (void)
       pos = M * vPosition;                  // sum w_i M_i v
       nrm = mat3(M) * nrm;                  // sum w_i R_i n (rigid M_i), normalised in the fragment shader
     }
+  restP = vec3(vPosition);
+  restN = vec3(vNormal);    
   gl_Position = uModelViewProjectMatrix * pos;
   depth = gl_Position.w;
   color = vColor;

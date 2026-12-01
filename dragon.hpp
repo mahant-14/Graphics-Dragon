@@ -28,6 +28,7 @@ GLuint uModelMatrix, uEyePos, uSpecular;
 GLuint uUseTexture, uTexture;
 GLuint uBumpScale;                 // with the other uniform locations
 GLuint vBoneIdx, vBoneWgt, uBones, uSkinned;
+GLuint uTriplanar;
 
 glm::mat4 view_matrix;
 glm::mat4 projection_matrix;

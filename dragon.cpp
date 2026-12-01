@@ -48,6 +48,7 @@ void initBuffersGL(void)
   vBoneWgt = glGetAttribLocation(shaderProgram, "vBoneWgt");
   uBones = glGetUniformLocation(shaderProgram, "uBones");
   uSkinned = glGetUniformLocation(shaderProgram, "uSkinned");
+  uTriplanar = glGetUniformLocation(shaderProgram, "uTriplanar");  
 
   spine = drg::build_spine();
   wing_rig = drg::build_wings(spine.chains[drg::TORSO].joints.back());   // wings ride on the chest  

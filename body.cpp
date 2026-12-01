@@ -10,9 +10,10 @@
 #include <utility>
 #include "glm/gtc/type_ptr.hpp"
 #include "leg.hpp"
+#include "textures.hpp"
 
 extern GLuint vPosition, vColor, vNormal, texCoord, vBoneIdx, vBoneWgt;
-extern GLuint uModelViewProjectMatrix, uNormalMatrix, uModelMatrix, uUseTexture, uBones, uSkinned;
+extern GLuint uModelViewProjectMatrix, uNormalMatrix, uModelMatrix, uUseTexture, uBones, uSkinned, uTriplanar;
 extern glm::mat4 view_matrix, projection_matrix;
 
 namespace drg
@@ -489,6 +490,11 @@ namespace drg
         idx[v] = glm::vec4(bone, 0.0f, 0.0f, 0.0f);
         wgt[v] = glm::vec4(1.0f, 0.0f, 0.0f, 0.0f);
       }
+    for (std::size_t v = 0; v < mesh.size(); ++v)                  // texcoord.x = scale strength
+      {
+        bool bone_like = (v >= jaw_end && v < horn_end) || v >= toe_end;      // horns and spikes
+        mesh.texcoords[v] = glm::vec2(bone_like ? 0.4f : 1.0f, 0.0f);
+      }
     std::cout << "Skin: " << mesh.size() << " vertices, " << mesh.size() / 3 << " triangles" << std::endl;
 
     count = (GLsizei)mesh.size();
@@ -535,10 +541,14 @@ namespace drg
     glUniformMatrix3fv(uNormalMatrix, 1, GL_FALSE, glm::value_ptr(glm::mat3(1.0f)));
     glUniformMatrix4fv(uModelMatrix, 1, GL_FALSE, glm::value_ptr(glm::mat4(1.0f)));
     glUniform1i(uUseTexture, 0);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, tex_scales);
+    glUniform1i(uTriplanar, 1);
     glUniform1i(uSkinned, 1);
 
     glBindVertexArray(vao);
     glDrawArrays(GL_TRIANGLES, 0, count);
     glUniform1i(uSkinned, 0);
+    glUniform1i(uTriplanar, 0);
   }  
 }
