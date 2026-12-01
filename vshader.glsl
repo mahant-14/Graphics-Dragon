@@ -16,7 +16,7 @@ uniform mat4 uModelMatrix;
 in vec4 vBoneIdx;
 in vec4 vBoneWgt;
 uniform int uSkinned;
-uniform mat4 uBones[32];      // same size as MAX_BONES
+layout(std140) uniform Bones { mat4 uBones[64]; };    // size = MAX_BONES in body.hpp
 
 out vec3 restP;      // rest-pose position and normal: the texture coordinates of the skin
 out vec3 restN;

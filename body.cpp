@@ -13,8 +13,9 @@
 #include "textures.hpp"
 
 extern GLuint vPosition, vColor, vNormal, texCoord, vBoneIdx, vBoneWgt;
-extern GLuint uModelViewProjectMatrix, uNormalMatrix, uModelMatrix, uUseTexture, uBones, uSkinned, uTriplanar;
+extern GLuint uModelViewProjectMatrix, uNormalMatrix, uModelMatrix, uUseTexture,  uSkinned, uTriplanar;
 extern glm::mat4 view_matrix, projection_matrix;
+extern GLuint shaderProgram;
 
 namespace drg
 {
@@ -380,6 +381,49 @@ namespace drg
     return all;
   }
 
+  Mesh build_wing_mesh(const WingRig& rig, std::vector<int>& bone_of, float h)
+  {
+    auto O = [](const HNode* n) { return glm::vec3(n->get_world_matrix()[3]); };
+    auto Z = [](const HNode* n) { return glm::normalize(glm::vec3(n->get_world_matrix()[2])); };
+    const glm::vec4 arm_col(0.40f, 0.28f, 0.45f, 1.0f), fin_col(0.34f, 0.22f, 0.40f, 1.0f);
+    const float m = 0.3f;                                          // box margin
+
+    Mesh all;
+    bone_of.clear();
+    auto add = [&](int bi, const glm::vec3& a, const glm::vec3& b, float ra, float rb,
+                   const glm::vec4& col, float strength)
+    {
+      Bone bn{a, b, ra, rb, 1.0f, 1.0f, 0.08f};
+      float pad = std::max(ra, rb) + m;
+      Mesh one = extract_mesh([&](const glm::vec3& p) { return bone_dist(p, bn); },
+                              glm::min(a, b) - glm::vec3(pad), glm::max(a, b) + glm::vec3(pad), h);
+      for (std::size_t i = 0; i < one.size(); ++i)
+        {
+          one.colors[i] = col;
+          one.texcoords[i] = glm::vec2(strength, 0.0f);            // scale strength (see R4a)
+        }
+      all.append(one);
+      bone_of.insert(bone_of.end(), one.size(), bi);
+    };
+
+    for (int s = 0; s < 2; ++s)
+      {
+        const Wing& w = rig.wings[s];
+        const int base = 11 * s;
+        const HNode *sh = w.arm.joints[0], *el = w.arm.joints[1], *wr = w.arm.joints[2];
+        add(base + 0, O(sh), O(el), 1.9f, 1.5f, arm_col, 0.8f);              // upper arm
+        add(base + 1, O(el), O(wr), 1.5f, 0.9f, arm_col, 0.8f);              // forearm
+        add(base + 2, O(wr), O(w.fingers[0].joints[0]), 0.9f, 0.55f, arm_col, 0.8f);   // palm
+        for (int f = 0; f < NUM_FINGERS; ++f)
+          {
+            const HNode *a = w.fingers[f].joints[0], *b = w.fingers[f].joints[1];
+            add(base + 3 + 2 * f, O(a), O(b), 0.55f, 0.35f, fin_col, 0.3f);
+            add(base + 4 + 2 * f, O(b), O(b) + Z(b) * w.tip_len[f], 0.35f, 0.12f, fin_col, 0.3f);
+          }
+      }
+    return all;
+  }
+
   namespace
   {
     const float SKIN_TAU = 0.7f;      // blend softness: weight ~ exp(-(d - dmin) / tau)
@@ -429,7 +473,7 @@ namespace drg
     }
   }
 
-  void Skin::init(const Spine& spine, const LegRig& legs, float cell)
+  void Skin::init(const Spine& spine, const LegRig& legs, const WingRig& wings, float cell)
   {
     std::vector<Bone> bones = rest_bones();
 
@@ -443,9 +487,16 @@ namespace drg
     
     for (int s = 0; s < 2; ++s)                                    // legs: hip, knee, ankle (+X first): nodes 17..22
       for (int i = 0; i < 3; ++i) nodes.push_back(legs.legs[s].chain.joints[i]);
-    for (int s = 0; s < 2; ++s) nodes.push_back(legs.legs[s].chain.joints[3]);   // toes: nodes 23, 24    
+    for (int s = 0; s < 2; ++s) nodes.push_back(legs.legs[s].chain.joints[3]);   // toes: nodes 23, 24   
+    for (int s = 0; s < 2; ++s)                                    // wings: nodes 25..46
+      {
+        const Wing& w = wings.wings[s];
+        for (HNode* n : w.arm.joints) nodes.push_back(n);
+        for (int f = 0; f < NUM_FINGERS; ++f)
+          for (HNode* n : w.fingers[f].joints) nodes.push_back(n);
+      } 
     
-    assert(nodes.size() == bones.size() + 1 + 6 + 2 && (int)nodes.size() <= MAX_BONES);
+    assert(nodes.size() == bones.size() + 1 + 6 + 2 + 22 && (int)nodes.size() <= MAX_BONES);
 
     inv_bind.clear();
     for (HNode* n : nodes) inv_bind.push_back(glm::inverse(n->get_world_matrix()));
@@ -461,6 +512,9 @@ namespace drg
     const std::size_t toe_end = mesh.size();
     std::vector<int> spike_bone;
     mesh.append(build_spike_mesh(spike_bone));
+    const std::size_t spike_end = mesh.size();
+    std::vector<int> wing_bone;
+    mesh.append(build_wing_mesh(wings, wing_bone));
 
     // weight bones: the spine bones plus both legs; node_of maps each to its node index
     std::vector<Bone> wbones = bones;
@@ -479,18 +533,21 @@ namespace drg
     std::vector<glm::vec4> idx, wgt;
     compute_skin_weights(mesh, wbones, node_of, idx, wgt);
 
-    const float JAW = (float)bones.size(), HEAD = (float)bones.size() - 1.0f, TOES = (float)bones.size() + 7.0f;
-    for (std::size_t v = body_count; v < mesh.size(); ++v)         // jaw, horns, toes, spikes: one rigid bone each
+    const float JAW = (float)bones.size(), HEAD = (float)bones.size() - 1.0f;
+    const float TOES = (float)bones.size() + 7.0f, WING0 = (float)bones.size() + 9.0f;
+    for (std::size_t v = body_count; v < mesh.size(); ++v)         // jaw, horns, toes, spikes, wings: one rigid bone each
       {
         float bone;
         if (v < jaw_end)        bone = JAW;
         else if (v < horn_end)  bone = HEAD;
         else if (v < toe_end)   bone = TOES + (mesh.positions[v].x < 0.0f ? 1.0f : 0.0f);
-        else                    bone = (float)spike_bone[v - toe_end];
+        else if (v < spike_end) bone = (float)spike_bone[v - toe_end];
+        else                    bone = WING0 + (float)wing_bone[v - spike_end];
         idx[v] = glm::vec4(bone, 0.0f, 0.0f, 0.0f);
         wgt[v] = glm::vec4(1.0f, 0.0f, 0.0f, 0.0f);
       }
-    for (std::size_t v = 0; v < mesh.size(); ++v)                  // texcoord.x = scale strength
+
+    for (std::size_t v = 0; v < spike_end; ++v)                    // texcoord.x = scale strength (wings set their own)
       {
         bool bone_like = (v >= jaw_end && v < horn_end) || v >= toe_end;      // horns and spikes
         mesh.texcoords[v] = glm::vec2(bone_like ? 0.4f : 1.0f, 0.0f);
@@ -504,6 +561,11 @@ namespace drg
 
     glGenVertexArrays(1, &vao);
     glGenBuffers(1, &vbo);
+    glGenBuffers(1, &ubo);
+    glBindBuffer(GL_UNIFORM_BUFFER, ubo);
+    glBufferData(GL_UNIFORM_BUFFER, MAX_BONES * sizeof(glm::mat4), NULL, GL_DYNAMIC_DRAW);
+    glBindBufferBase(GL_UNIFORM_BUFFER, 0, ubo);
+    glUniformBlockBinding(shaderProgram, glGetUniformBlockIndex(shaderProgram, "Bones"), 0);
     glBindVertexArray(vao);
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
     glBufferData(GL_ARRAY_BUFFER, 5 * s4 + s2, NULL, GL_STATIC_DRAW);
@@ -534,7 +596,8 @@ namespace drg
     for (std::size_t i = 0; i < nodes.size(); ++i)
       M[i] = nodes[i]->get_world_matrix() * inv_bind[i];           // M_i = W_i * B_i^-1
 
-    glUniformMatrix4fv(uBones, (GLsizei)M.size(), GL_FALSE, glm::value_ptr(M[0]));
+    glBindBuffer(GL_UNIFORM_BUFFER, ubo);
+    glBufferSubData(GL_UNIFORM_BUFFER, 0, M.size() * sizeof(glm::mat4), M.data());
 
     glm::mat4 vp = projection_matrix * view_matrix;                // skinned vertices are already in world space
     glUniformMatrix4fv(uModelViewProjectMatrix, 1, GL_FALSE, glm::value_ptr(vp));
