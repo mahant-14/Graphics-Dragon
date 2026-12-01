@@ -1,0 +1,186 @@
+#include "body.hpp"
+#include "spine.hpp"
+#include "glm/glm.hpp"
+#include <algorithm>
+#include <cmath>
+#include <iostream>
+#include <vector>
+
+namespace drg
+{
+  namespace
+  {
+    // grid is sampled finer than this, so thinner radii would shred
+    const float MIN_RADIUS = 0.5f;
+
+    struct Bone { glm::vec3 a, b; float ra, rb; };
+
+    // polynomial smooth minimum: blend width k, largest bulge k/4. Unused in R1 (see notes), used from R3.
+    float smin(float a, float b, float k)
+    {
+      float h = std::max(k - std::fabs(a - b), 0.0f) / k;
+      return std::min(a, b) - h * h * k * 0.25f;
+    }
+
+    float bone_dist(const glm::vec3& p, const Bone& bn)
+    {
+      glm::vec3 ab = bn.b - bn.a;
+      float t = glm::clamp(glm::dot(p - bn.a, ab) / glm::dot(ab, ab), 0.0f, 1.0f);
+      float r = std::max(glm::mix(bn.ra, bn.rb, t), MIN_RADIUS);
+      return glm::length(p - (bn.a + ab * t)) - r;
+    }
+
+    // rest-pose bones in the pelvis frame
+    std::vector<Bone> rest_bones()
+    {
+      using namespace spine_params;
+      std::vector<Bone> bones;
+      auto seg = [&](float z0, float z1, float r0, float r1)
+      {
+        bones.push_back(Bone{glm::vec3(0.0f, 0.0f, z0), glm::vec3(0.0f, 0.0f, z1), r0, r1});
+      };
+
+      seg(0.0f, TORSO_LEN, PELVIS_R0, PELVIS_R1);                 // pelvis
+      seg(TORSO_LEN, 2.0f * TORSO_LEN, PELVIS_R1, CHEST_R1);      // chest
+
+      float neck0 = 2.0f * TORSO_LEN;
+      for (int k = 0; k < NECK_COUNT; ++k)
+        seg(neck0 + k * NECK_LEN, neck0 + (k + 1) * NECK_LEN,
+            glm::mix(CHEST_R1, NECK_R1, (float)k / NECK_COUNT),
+            glm::mix(CHEST_R1, NECK_R1, (float)(k + 1) / NECK_COUNT));
+
+      for (int k = 0; k < TAIL_COUNT; ++k)
+        seg(-k * TAIL_LEN, -(k + 1) * TAIL_LEN,
+            glm::mix(PELVIS_R0, TAIL_R1, (float)k / TAIL_COUNT),
+            glm::mix(PELVIS_R0, TAIL_R1, (float)(k + 1) / TAIL_COUNT));
+
+      // TEMPORARY head blob (replaced by a real skull in R3): skull + snout as one tapered capsule
+      float tip = neck0 + NECK_COUNT * NECK_LEN;
+      bones.push_back(Bone{glm::vec3(0.0f, 0.25f, tip), glm::vec3(0.0f, 0.35f, tip + 8.5f), 1.6f, 0.7f});
+      return bones;
+    }
+
+    // every bone lies on one axis and the chain is continuous, so plain min (no smin beads)
+    float body_sdf(const glm::vec3& p, const std::vector<Bone>& bones)
+    {
+      float d = 1e9f;
+      for (std::size_t i = 0; i < bones.size(); ++i)
+        d = std::min(d, bone_dist(p, bones[i]));
+      return d;
+    }
+  }
+
+  Mesh build_body_mesh(float h)
+  {
+    const std::vector<Bone> bones = rest_bones();
+
+    // grid box: must contain the whole body with a margin
+    const glm::vec3 lo(-9.0f, -9.0f, -54.0f), hi(9.0f, 9.0f, 64.0f);
+    int n[3], c[3];                                   // samples and cells per axis
+    for (int i = 0; i < 3; ++i)
+      {
+        n[i] = (int)std::ceil((hi[i] - lo[i]) / h) + 1;
+        c[i] = n[i] - 1;
+      }
+    auto sidx = [&](int i, int j, int k) { return (k * n[1] + j) * n[0] + i; };
+    auto cidx = [&](int i, int j, int k) { return (k * c[1] + j) * c[0] + i; };
+
+    // 1. sample the field
+    std::vector<float> d((std::size_t)n[0] * n[1] * n[2]);
+    for (int k = 0; k < n[2]; ++k)
+      for (int j = 0; j < n[1]; ++j)
+        for (int i = 0; i < n[0]; ++i)
+          d[sidx(i, j, k)] = body_sdf(lo + h * glm::vec3(i, j, k), bones);
+
+    // 2. one vertex in every cell the surface crosses
+    std::vector<int> cell_vertex((std::size_t)c[0] * c[1] * c[2], -1);
+    std::vector<glm::vec3> verts;
+    for (int k = 0; k < c[2]; ++k)
+      for (int j = 0; j < c[1]; ++j)
+        for (int i = 0; i < c[0]; ++i)
+          {
+            float v[8];
+            int mask = 0;
+            for (int m = 0; m < 8; ++m)
+              {
+                v[m] = d[sidx(i + (m & 1), j + ((m >> 1) & 1), k + ((m >> 2) & 1))];
+                if (v[m] < 0.0f) mask |= 1 << m;
+              }
+            if (mask == 0 || mask == 255) continue;
+
+            glm::vec3 sum(0.0f);
+            int cnt = 0;
+            for (int m = 0; m < 8; ++m)
+              for (int b = 0; b < 3; ++b)
+                {
+                  if ((m >> b) & 1) continue;
+                  int m2 = m | (1 << b);                       // the edge m -> m2 runs along axis b
+                  if ((v[m] < 0.0f) == (v[m2] < 0.0f)) continue;
+                  float t = v[m] / (v[m] - v[m2]);
+                  glm::vec3 p0((float)(m & 1),  (float)((m >> 1) & 1),  (float)((m >> 2) & 1));
+                  glm::vec3 p1((float)(m2 & 1), (float)((m2 >> 1) & 1), (float)((m2 >> 2) & 1));
+                  sum += glm::mix(p0, p1, t);
+                  ++cnt;
+                }
+            cell_vertex[cidx(i, j, k)] = (int)verts.size();
+            verts.push_back(lo + h * (glm::vec3(i, j, k) + sum / (float)cnt));
+          }
+
+    // 3. smooth normals from the gradient of the field
+    std::vector<glm::vec3> norms(verts.size());
+    const float e = 0.5f * h;
+    for (std::size_t i = 0; i < verts.size(); ++i)
+      {
+        const glm::vec3& p = verts[i];
+        glm::vec3 g(body_sdf(p + glm::vec3(e, 0, 0), bones) - body_sdf(p - glm::vec3(e, 0, 0), bones),
+                    body_sdf(p + glm::vec3(0, e, 0), bones) - body_sdf(p - glm::vec3(0, e, 0), bones),
+                    body_sdf(p + glm::vec3(0, 0, e), bones) - body_sdf(p - glm::vec3(0, 0, e), bones));
+        float len = glm::length(g);
+        norms[i] = (len > 1e-8f) ? g / len : glm::vec3(0.0f, 1.0f, 0.0f);
+      }
+
+    // 4. a quad around every grid edge that changes sign
+    Mesh mesh;
+    auto emit = [&](int q) {
+      mesh.positions.push_back(glm::vec4(verts[q], 1.0f));
+      mesh.colors.push_back(glm::vec4(1.0f));
+      mesh.normals.push_back(glm::vec4(norms[q], 0.0f));
+      mesh.texcoords.push_back(glm::vec2(0.0f));
+    };
+
+    const int ob[4] = {-1, 0, 0, -1}, oc[4] = {-1, -1, 0, 0};     // (b-,c-) (b+,c-) (b+,c+) (b-,c+)
+    for (int a = 0; a < 3; ++a)
+      {
+        int b = (a + 1) % 3, cc = (a + 2) % 3;                    // b x c = a, so the order above is CCW from +a
+        for (int k = 0; k < n[2]; ++k)
+          for (int j = 0; j < n[1]; ++j)
+            for (int i = 0; i < n[0]; ++i)
+              {
+                int s[3] = {i, j, k};
+                if (s[a] >= n[a] - 1) continue;
+                if (s[b] < 1 || s[b] > n[b] - 2 || s[cc] < 1 || s[cc] > n[cc] - 2) continue;
+
+                int s2[3] = {i, j, k};
+                s2[a] += 1;
+                bool in0 = d[sidx(s[0], s[1], s[2])] < 0.0f;
+                bool in1 = d[sidx(s2[0], s2[1], s2[2])] < 0.0f;
+                if (in0 == in1) continue;
+
+                int q[4];
+                for (int t = 0; t < 4; ++t)
+                  {
+                    int p[3] = {s[0], s[1], s[2]};
+                    p[b] += ob[t];
+                    p[cc] += oc[t];
+                    q[t] = cell_vertex[cidx(p[0], p[1], p[2])];
+                  }
+                if (!in0) std::swap(q[1], q[3]);                  // outside -> inside along +a: reverse
+                emit(q[0]); emit(q[1]); emit(q[2]);
+                emit(q[0]); emit(q[2]); emit(q[3]);
+              }
+      }
+
+    std::cout << "Body skin: " << verts.size() << " vertices, " << mesh.size() / 3 << " triangles" << std::endl;
+    return mesh;
+  }
+}

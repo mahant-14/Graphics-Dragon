@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include "textures.hpp"
+#include "body.hpp"
 
 GLuint shaderProgram;
 
@@ -52,6 +53,10 @@ void initBuffersGL(void)
   drg::generate_grid(800.0f, 40, glm::vec4(0.30f, 0.45f, 0.28f, 1.0f),
                                  glm::vec4(0.25f, 0.38f, 0.23f, 1.0f), floor_mesh);
   ground = new drg::HNode(NULL, "ground", floor_mesh, 0.0f, GROUND_Y, 0.0f);  
+
+  drg::Mesh body = drg::build_body_mesh();
+  drg::paint_body(body, 0.0f, 1.0f);     // pelvis frame: z is the body coordinate
+  skin = new drg::HNode(NULL, "skin", body, 0.0f, 0.0f, 0.0f);  
 }
 
 void update_motion(GLFWwindow* w, float dt)
@@ -120,10 +125,13 @@ void renderGL(void)
 
   glUniform1f(uSpecular, 0.3f);        // slightly glossy scales
   glUniform1f(uBumpScale, bump_on ? BUMP_SCALE : 0.0f);
-  spine.root->update_world(glm::translate(glm::mat4(1.0f), dragon_pos)
+  glm::mat4 dragon_world = glm::translate(glm::mat4(1.0f), dragon_pos)
                          * glm::rotate(glm::mat4(1.0f), glm::radians(dragon_heading),
-                                       glm::vec3(0.0f, 1.0f, 0.0f)));
-  spine.root->render_tree();
+                                       glm::vec3(0.0f, 1.0f, 0.0f));
+  spine.root->update_world(dragon_world);
+  skin->update_world(dragon_world);
+  if (show_cones) spine.root->render_tree();
+  if (show_skin)  skin->render_tree();
 
   if (show_membrane)
   {

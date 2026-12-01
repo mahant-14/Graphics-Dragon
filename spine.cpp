@@ -16,18 +16,12 @@ namespace drg
     const float BODY_U_REP = 3.0f;
 
     // -- torso --
-    const float TORSO_LEN = 12.0f;                         // pelvis and chest each
-    const float PELVIS_R0 = 4.0f, PELVIS_R1 = 5.0f, CHEST_R1 = 3.5f;
     const float CHEST_PITCH = 15.0f, CHEST_YAW = 15.0f;
 
     // -- neck (starts at the far end of the chest) --
-    const int   NECK_COUNT = 5;
-    const float NECK_LEN = 5.0f, NECK_R1 = 1.3f;
     const float NECK_PITCH = 30.0f, NECK_YAW = 30.0f;
 
     // -- tail (starts at the pelvis origin, runs along -Z) --
-    const int   TAIL_COUNT = 8;
-    const float TAIL_LEN = 6.0f, TAIL_R1 = 0.3f;
     const float TAIL_PITCH = 20.0f, TAIL_YAW = 25.0f;
 
     // -- head (frame: origin at the neck tip, +Z forward) --

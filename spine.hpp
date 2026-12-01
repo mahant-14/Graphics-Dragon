@@ -12,6 +12,17 @@ namespace drg
 
   //! Repaint every vertex of m: a = a0 + dir * z (local z of the mesh), belly from the normal's local -y.
   void paint_body(Mesh& m, float a0, float dir);  
+
+  //! Rest-pose dimensions shared with the skin builder (body.cpp)
+  namespace spine_params
+  {
+    const float TORSO_LEN = 12.0f;                         // pelvis and chest each
+    const float PELVIS_R0 = 4.0f, PELVIS_R1 = 5.0f, CHEST_R1 = 3.5f;
+    const int   NECK_COUNT = 5;
+    const float NECK_LEN = 5.0f, NECK_R1 = 1.3f;
+    const int   TAIL_COUNT = 8;
+    const float TAIL_LEN = 6.0f, TAIL_R1 = 0.3f;
+  }
   
   //! Segments hanging one after another off a parent joint.
   struct Chain

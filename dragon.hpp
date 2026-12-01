@@ -18,6 +18,7 @@
 #include "wing.hpp"
 #include "membrane.hpp"
 #include "leg.hpp"
+#include "body.hpp"
 
 // attribute and uniform locations
 GLuint vPosition, vColor, vNormal, texCoord;
@@ -57,6 +58,10 @@ const glm::vec3 SKY_COLOR(0.55f, 0.68f, 0.85f);   // clear colour and fog colour
 // dragon pose in the world (stage 4 will drive these from the flight path)
 glm::vec3 dragon_pos(0.0f);
 float dragon_heading = 0.0f;            // degrees about +Y; 0 faces +Z
+
+drg::HNode* skin = NULL;       // smooth body skin (rest pose for now)
+bool show_skin = true;
+bool show_cones = false;       // the old cone rig, including wings and legs (they hang off it)
 
 // follow camera (C toggles); f_yaw is relative to "directly behind"
 bool follow_cam = false;

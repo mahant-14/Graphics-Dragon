@@ -18,6 +18,7 @@ extern glm::vec3 dragon_pos;
 extern float dragon_heading;
 extern bool fill_on;
 extern bool bump_on;
+extern bool show_skin, show_cones;
 
 namespace drg
 {
@@ -69,6 +70,8 @@ namespace drg
     if (key == GLFW_KEY_C && action == GLFW_PRESS) { follow_cam = !follow_cam; cam_snap = true; return; }
     if (key == GLFW_KEY_L && action == GLFW_PRESS) { fill_on = !fill_on; return; }
     if (key == GLFW_KEY_B && action == GLFW_PRESS) { bump_on = !bump_on; return; }
+    if (key == GLFW_KEY_G && action == GLFW_PRESS) { show_skin = !show_skin; return; }
+    if (key == GLFW_KEY_H && action == GLFW_PRESS) { show_cones = !show_cones; return; }    
 
     // orbit / follow camera: the same keys act on whichever is active
     GLfloat& yaw   = follow_cam ? f_yaw   : c_yaw;
