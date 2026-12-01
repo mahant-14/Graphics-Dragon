@@ -27,6 +27,7 @@ GLuint uKeyDir, uKeyColor, uFillDir, uFillColor, uSkyAmbient, uGroundAmbient;
 GLuint uModelMatrix, uEyePos, uSpecular;
 GLuint uUseTexture, uTexture;
 GLuint uBumpScale;                 // with the other uniform locations
+GLuint vBoneIdx, vBoneWgt, uBones, uSkinned;
 
 glm::mat4 view_matrix;
 glm::mat4 projection_matrix;
@@ -59,7 +60,7 @@ const glm::vec3 SKY_COLOR(0.55f, 0.68f, 0.85f);   // clear colour and fog colour
 glm::vec3 dragon_pos(0.0f);
 float dragon_heading = 0.0f;            // degrees about +Y; 0 faces +Z
 
-drg::HNode* skin = NULL;       // smooth body skin (rest pose for now)
+drg::Skin skin;       // smooth body skin
 bool show_skin = true;
 bool show_cones = false;       // the old cone rig, including wings and legs (they hang off it)
 

@@ -44,6 +44,11 @@ void initBuffersGL(void)
   glUniform1i(uTexture, 0);       // sampler reads texture unit 0
   drg::init_textures();           // before build_spine, which attaches tex_test
 
+  vBoneIdx = glGetAttribLocation(shaderProgram, "vBoneIdx");
+  vBoneWgt = glGetAttribLocation(shaderProgram, "vBoneWgt");
+  uBones = glGetUniformLocation(shaderProgram, "uBones");
+  uSkinned = glGetUniformLocation(shaderProgram, "uSkinned");
+
   spine = drg::build_spine();
   wing_rig = drg::build_wings(spine.chains[drg::TORSO].joints.back());   // wings ride on the chest  
   membrane.init();
@@ -54,9 +59,8 @@ void initBuffersGL(void)
                                  glm::vec4(0.25f, 0.38f, 0.23f, 1.0f), floor_mesh);
   ground = new drg::HNode(NULL, "ground", floor_mesh, 0.0f, GROUND_Y, 0.0f);  
 
-  drg::Mesh body = drg::build_body_mesh();
-  drg::paint_body(body, 0.0f, 1.0f);     // pelvis frame: z is the body coordinate
-  skin = new drg::HNode(NULL, "skin", body, 0.0f, 0.0f, 0.0f);  
+  spine.root->update_world(glm::mat4(1.0f));   // rest pose: Skin::init captures the inverse bind matrices
+  skin.init(spine);  
 }
 
 void update_motion(GLFWwindow* w, float dt)
@@ -129,9 +133,8 @@ void renderGL(void)
                          * glm::rotate(glm::mat4(1.0f), glm::radians(dragon_heading),
                                        glm::vec3(0.0f, 1.0f, 0.0f));
   spine.root->update_world(dragon_world);
-  skin->update_world(dragon_world);
   if (show_cones) spine.root->render_tree();
-  if (show_skin)  skin->render_tree();
+  if (show_skin)  skin.render();
 
   if (show_membrane)
   {

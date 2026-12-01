@@ -13,12 +13,27 @@ uniform mat4 uModelViewProjectMatrix;
 uniform mat3 uNormalMatrix;
 uniform mat4 uModelMatrix;
 
+in vec4 vBoneIdx;
+in vec4 vBoneWgt;
+uniform int uSkinned;
+uniform mat4 uBones[32];      // same size as MAX_BONES
+
 void main (void)
 {
-  gl_Position = uModelViewProjectMatrix * vPosition;
+  vec4 pos = vPosition;
+  vec3 nrm = vec3(vNormal);
+  if (uSkinned == 1)
+    {
+      mat4 M = mat4(0.0);
+      for (int k = 0; k < 4; ++k)
+        M += vBoneWgt[k] * uBones[int(vBoneIdx[k] + 0.5)];
+      pos = M * vPosition;                  // sum w_i M_i v
+      nrm = mat3(M) * nrm;                  // sum w_i R_i n (rigid M_i), normalised in the fragment shader
+    }
+  gl_Position = uModelViewProjectMatrix * pos;
   depth = gl_Position.w;
   color = vColor;
-  normal = uNormalMatrix * vec3(vNormal);   // world space
-  worldPos = vec3(uModelMatrix * vPosition);
+  normal = uNormalMatrix * nrm;             // world space
+  worldPos = vec3(uModelMatrix * pos);
   tex = texCoord;
 }

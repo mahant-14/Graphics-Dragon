@@ -5,6 +5,14 @@
 #include <cmath>
 #include <iostream>
 #include <vector>
+#include <cassert>
+#include <functional>
+#include <utility>
+#include "glm/gtc/type_ptr.hpp"
+
+extern GLuint vPosition, vColor, vNormal, texCoord, vBoneIdx, vBoneWgt;
+extern GLuint uModelViewProjectMatrix, uNormalMatrix, uModelMatrix, uUseTexture, uBones, uSkinned;
+extern glm::mat4 view_matrix, projection_matrix;
 
 namespace drg
 {
@@ -183,4 +191,122 @@ namespace drg
     std::cout << "Body skin: " << verts.size() << " vertices, " << mesh.size() / 3 << " triangles" << std::endl;
     return mesh;
   }
+
+  namespace
+  {
+    const float SKIN_TAU = 0.7f;      // blend softness: weight ~ exp(-(d - dmin) / tau)
+
+    float seg_dist(const glm::vec3& p, const Bone& bn)      // distance to the centreline, radius ignored
+    {
+      glm::vec3 ab = bn.b - bn.a;
+      float t = glm::clamp(glm::dot(p - bn.a, ab) / glm::dot(ab, ab), 0.0f, 1.0f);
+      return glm::length(p - (bn.a + ab * t));
+    }
+
+    // 4 strongest bones per vertex; weights normalised to sum 1
+    void compute_skin_weights(const Mesh& m, const std::vector<Bone>& bones,
+                              std::vector<glm::vec4>& idx, std::vector<glm::vec4>& wgt)
+    {
+      const int nb = (int)bones.size();
+      assert(nb >= 4);
+      idx.assign(m.size(), glm::vec4(0.0f));
+      wgt.assign(m.size(), glm::vec4(0.0f));
+
+      std::vector<float> d(nb);
+      std::vector<std::pair<float, int> > cand(nb);
+      for (std::size_t v = 0; v < m.size(); ++v)
+        {
+          glm::vec3 p(m.positions[v]);
+          float dmin = 1e9f;
+          for (int i = 0; i < nb; ++i)
+            {
+              d[i] = seg_dist(p, bones[i]);
+              dmin = std::min(dmin, d[i]);
+            }
+          for (int i = 0; i < nb; ++i)
+            cand[i] = std::make_pair(std::exp(-(d[i] - dmin) / SKIN_TAU), i);
+
+          std::partial_sort(cand.begin(), cand.begin() + 4, cand.end(),
+                            std::greater<std::pair<float, int> >());
+          float sum = 0.0f;
+          for (int k = 0; k < 4; ++k) sum += cand[k].first;
+          for (int k = 0; k < 4; ++k)
+            {
+              idx[v][k] = (float)cand[k].second;
+              wgt[v][k] = cand[k].first / sum;
+            }
+        }
+    }
+  }
+
+  void Skin::init(const Spine& spine, float cell)
+  {
+    std::vector<Bone> bones = rest_bones();
+
+    nodes.clear();
+    nodes.push_back(spine.root);                                   // pelvis
+    nodes.push_back(spine.chains[TORSO].joints.back());            // chest
+    for (HNode* n : spine.chains[NECK].joints) nodes.push_back(n);
+    for (HNode* n : spine.chains[TAIL].joints) nodes.push_back(n);
+    nodes.push_back(spine.chains[HEAD].joints[0]);                 // head
+    assert(nodes.size() == bones.size() && (int)nodes.size() <= MAX_BONES);
+
+    inv_bind.clear();
+    for (HNode* n : nodes) inv_bind.push_back(glm::inverse(n->get_world_matrix()));
+
+    Mesh mesh = build_body_mesh(cell);
+    paint_body(mesh, 0.0f, 1.0f);                                  // pelvis frame: z is the body coordinate
+    std::vector<glm::vec4> idx, wgt;
+    compute_skin_weights(mesh, bones, idx, wgt);
+
+    count = (GLsizei)mesh.size();
+    const std::size_t s4 = mesh.size() * sizeof(glm::vec4), s2 = mesh.size() * sizeof(glm::vec2);
+    // [positions | colors | normals | texcoords | bone indices | bone weights]
+    const std::size_t o_col = s4, o_nrm = 2 * s4, o_tex = 3 * s4, o_idx = 3 * s4 + s2, o_wgt = 4 * s4 + s2;
+
+    glGenVertexArrays(1, &vao);
+    glGenBuffers(1, &vbo);
+    glBindVertexArray(vao);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glBufferData(GL_ARRAY_BUFFER, 5 * s4 + s2, NULL, GL_STATIC_DRAW);
+    glBufferSubData(GL_ARRAY_BUFFER, 0,     s4, mesh.positions.data());
+    glBufferSubData(GL_ARRAY_BUFFER, o_col, s4, mesh.colors.data());
+    glBufferSubData(GL_ARRAY_BUFFER, o_nrm, s4, mesh.normals.data());
+    glBufferSubData(GL_ARRAY_BUFFER, o_tex, s2, mesh.texcoords.data());
+    glBufferSubData(GL_ARRAY_BUFFER, o_idx, s4, idx.data());
+    glBufferSubData(GL_ARRAY_BUFFER, o_wgt, s4, wgt.data());
+
+    glEnableVertexAttribArray(vPosition);
+    glVertexAttribPointer(vPosition, 4, GL_FLOAT, GL_FALSE, 0, BUFFER_OFFSET(0));
+    glEnableVertexAttribArray(vColor);
+    glVertexAttribPointer(vColor, 4, GL_FLOAT, GL_FALSE, 0, BUFFER_OFFSET(o_col));
+    glEnableVertexAttribArray(vNormal);
+    glVertexAttribPointer(vNormal, 4, GL_FLOAT, GL_FALSE, 0, BUFFER_OFFSET(o_nrm));
+    glEnableVertexAttribArray(texCoord);
+    glVertexAttribPointer(texCoord, 2, GL_FLOAT, GL_FALSE, 0, BUFFER_OFFSET(o_tex));
+    glEnableVertexAttribArray(vBoneIdx);
+    glVertexAttribPointer(vBoneIdx, 4, GL_FLOAT, GL_FALSE, 0, BUFFER_OFFSET(o_idx));
+    glEnableVertexAttribArray(vBoneWgt);
+    glVertexAttribPointer(vBoneWgt, 4, GL_FLOAT, GL_FALSE, 0, BUFFER_OFFSET(o_wgt));
+  }
+
+  void Skin::render()
+  {
+    std::vector<glm::mat4> M(nodes.size());
+    for (std::size_t i = 0; i < nodes.size(); ++i)
+      M[i] = nodes[i]->get_world_matrix() * inv_bind[i];           // M_i = W_i * B_i^-1
+
+    glUniformMatrix4fv(uBones, (GLsizei)M.size(), GL_FALSE, glm::value_ptr(M[0]));
+
+    glm::mat4 vp = projection_matrix * view_matrix;                // skinned vertices are already in world space
+    glUniformMatrix4fv(uModelViewProjectMatrix, 1, GL_FALSE, glm::value_ptr(vp));
+    glUniformMatrix3fv(uNormalMatrix, 1, GL_FALSE, glm::value_ptr(glm::mat3(1.0f)));
+    glUniformMatrix4fv(uModelMatrix, 1, GL_FALSE, glm::value_ptr(glm::mat4(1.0f)));
+    glUniform1i(uUseTexture, 0);
+    glUniform1i(uSkinned, 1);
+
+    glBindVertexArray(vao);
+    glDrawArrays(GL_TRIANGLES, 0, count);
+    glUniform1i(uSkinned, 0);
+  }  
 }

@@ -1,14 +1,33 @@
 #ifndef _BODY_HPP_
 #define _BODY_HPP_
 
+#include <vector>
 #include "shapes.hpp"
+#include "spine.hpp"
 
 namespace drg
 {
+  const int MAX_BONES = 32;      // must match uBones[] in vshader.glsl
+
   //! Smooth skin of the body in the REST pose, in the pelvis frame (+Z toward the head).
   //! Built from a signed distance field and extracted with naive surface nets.
   //! cell = grid spacing in world units (smaller = finer and slower to build).
   Mesh build_body_mesh(float cell = 0.3f);
+
+  //! The body skin, linear-blend skinned to the spine nodes.
+  class Skin
+  {
+    GLuint vao = 0, vbo = 0;
+    GLsizei count = 0;
+    std::vector<HNode*> nodes;          // bone i is driven by nodes[i] (order of rest_bones())
+    std::vector<glm::mat4> inv_bind;    // inverse of each node's world matrix at rest
+
+  public:
+    //! Call once, after build_spine() and spine.root->update_world(identity) in the rest pose.
+    void init(const Spine& spine, float cell = 0.3f);
+    //! Call after update_world() each frame.
+    void render();
+  };
 }
 
 #endif
