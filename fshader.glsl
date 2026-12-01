@@ -58,6 +58,23 @@ vec4 tri_sample(vec3 p, vec3 w)
        + w.z * texture(uTexture, q.xy);
 }
 
+const float PLATE_TILE = 3.0;   // world units per belly plate (before the density factor)
+
+// 1 on the underside of the torso, neck and tail; 0 on flanks, back, limbs, horns and spikes
+float belly_mask(vec3 p, vec3 nrm, float strength)
+{
+  float down   = smoothstep(0.15, 0.75, -normalize(nrm).y);   // same ramp paint_body uses for the pale colour
+  float centre = 1.0 - smoothstep(3.0, 5.0, abs(p.x));        // keeps plates off thighs, shins and toes
+  return down * centre * smoothstep(0.7, 1.0, strength);
+}
+
+// transverse plate height: 1 on the plate, 0 in the groove at each boundary
+float plate_h(vec3 p)
+{
+  float f = fract(p.z * density(p) / PLATE_TILE);
+  return smoothstep(0.0, 0.15, f) * smoothstep(0.0, 0.15, 1.0 - f);
+}
+
 void main ()
 {
   vec3 n = normalize(normal);
@@ -80,17 +97,22 @@ void main ()
 
   vec4 tri = vec4(1.0);
   float strength = tex.x;                        // 1 on the body, less on horns and spikes
+  float belly = 0.0, plate = 1.0;
   if (uTriplanar == 1)
   {
     vec3 w = pow(abs(normalize(restN)), vec3(4.0));
     w /= (w.x + w.y + w.z);
     tri = tri_sample(restP, w);
+    belly = belly_mask(restP, restN, strength);
+    plate = plate_h(restP);
     if (uBumpScale != 0.0)
     {
-      float amp = uBumpScale * strength / density(restP);     // constant slope: depth follows scale size
-      float dhx = (tri_sample(restP + dFdx(restP), w).a - tri.a) * amp;
-      float dhy = (tri_sample(restP + dFdy(restP), w).a - tri.a) * amp;
-      n = bumped(n, worldPos, dhx, dhy);
+      float amp = uBumpScale * strength / density(restP);
+      vec3 px = restP + dFdx(restP), py = restP + dFdy(restP);
+      float h0 = mix(tri.a, 1.5 * plate, belly);
+      float hx = mix(tri_sample(px, w).a, 1.5 * plate_h(px), belly);
+      float hy = mix(tri_sample(py, w).a, 1.5 * plate_h(py), belly);
+      n = bumped(n, worldPos, (hx - h0) * amp, (hy - h0) * amp);
     }
   }
 
@@ -106,9 +128,19 @@ void main ()
 
   vec4 albedo = color;
   if (uUseTexture == 1) albedo.rgb *= texture(uTexture, tex).rgb;
-  if (uTriplanar == 1) albedo.rgb *= mix(vec3(1.0), tri.rgb, strength);
-  
+  if (uTriplanar == 1)
+  {
+    albedo.rgb *= mix(vec3(1.0), tri.rgb, strength * (1.0 - 0.7 * belly));   // plates replace most of the scale tint
+    albedo.rgb *= mix(1.0, 0.7 + 0.3 * plate, belly);                       // dark grooves between plates
+    float back = smoothstep(0.6, 0.95, normalize(restN).y) * smoothstep(0.7, 1.0, strength);
+    albedo.rgb *= mix(vec3(1.0), vec3(0.62, 0.60, 0.72), back);             // darker dorsal band
+    albedo.rgb *= 0.92 + 0.08 * sin(0.31 * restP.x + 0.17 * restP.y) * sin(0.23 * restP.z + 0.4 * restP.y);
+  }
+
   vec3 lit = albedo.rgb * light + uSpecular * spec * uKeyColor;
+  if (uTriplanar == 1)                           // cool rim glow, stronger on upward-facing edges
+    lit += vec3(0.30, 0.42, 0.60) * 0.6 * pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 3.0)
+         * (0.35 + 0.65 * (0.5 + 0.5 * n.y));
   float f = clamp((FOG_END - depth) / (FOG_END - FOG_START), 0.0, 1.0);
   frag_color = vec4(mix(uFogColor, lit, f), albedo.a);
 }
