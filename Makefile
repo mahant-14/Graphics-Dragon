@@ -14,7 +14,7 @@ INCLUDES=gl_framework.hpp shader_util.hpp hierarchy_node.hpp shapes.hpp spine.hp
 all: $(BIN)
 
 $(BIN): $(SRCS) $(INCLUDES)
-	$(CC) $(CPPFLAGS) $(SRCS) -o $(BIN) $(LDFLAGS) $(LIBS)
+	$(CC) -O2 $(CPPFLAGS) $(SRCS) -o $(BIN) $(LDFLAGS) $(LIBS)
 
 clean:
 	rm -f *~ *.o $(BIN)

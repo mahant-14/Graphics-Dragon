@@ -60,7 +60,7 @@ void initBuffersGL(void)
   ground = new drg::HNode(NULL, "ground", floor_mesh, 0.0f, GROUND_Y, 0.0f);  
 
   spine.root->update_world(glm::mat4(1.0f));   // rest pose: Skin::init captures the inverse bind matrices
-  skin.init(spine);  
+  skin.init(spine, leg_rig); 
 }
 
 void update_motion(GLFWwindow* w, float dt)

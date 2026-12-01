@@ -4,6 +4,7 @@
 #include <vector>
 #include "shapes.hpp"
 #include "spine.hpp"
+#include "leg.hpp"
 
 namespace drg
 {
@@ -20,6 +21,9 @@ namespace drg
   //! Both horns in the rest pose (pelvis frame), cream coloured, bound rigidly to the head bone.
   Mesh build_horn_mesh(float cell = 0.1f);  
 
+  //! Toes of both feet in the rest pose (pelvis frame), cream, bound rigidly to the toes nodes.
+  Mesh build_toe_mesh(float cell = 0.1f);  
+
   //! The body skin, linear-blend skinned to the spine nodes.
   class Skin
   {
@@ -30,7 +34,7 @@ namespace drg
 
   public:
     //! Call once, after build_spine() and spine.root->update_world(identity) in the rest pose.
-    void init(const Spine& spine, float cell = 0.3f);
+    void init(const Spine& spine, const LegRig& legs, float cell = 0.3f);
     //! Call after update_world() each frame.
     void render();
   };

@@ -5,6 +5,22 @@
 
 namespace drg
 {
+  //! Rest-pose dimensions shared with the skin builder (body.cpp)
+  namespace leg_params
+  {
+    const glm::vec3 HIP_POS(5.0f, -2.5f, 6.0f);          // pelvis frame, x mirrored per side
+
+    const float THIGH_LEN = 7.5f,  THIGH_R0 = 4.0f, THIGH_R1 = 2.5f;
+    const float SHIN_LEN  = 6.5f,  SHIN_R0  = 2.5f, SHIN_R1  = 1.4f;
+    const float META_LEN  = 5.0f,  META_R0  = 1.4f, META_R1  = 1.0f;
+    const float TOE_LEN   = 4.0f,  TOE_R0   = 0.8f, TOE_R1   = 0.15f;
+    const int   TOE_COUNT = 3;
+    const float TOE_FAN   = 24.0f;                       // degrees between neighbouring toes
+
+    // rest pitches relative to the parent bone. Absolute angles: 40, 130, 70, 10
+    const float THIGH_REST = 40.0f, SHIN_REST = 90.0f, META_REST = -60.0f, TOE_REST = -60.0f;
+  }
+
   //! Leg chain-space angles: +pitch = swing back, +yaw = splay outward.
   struct Leg
   {
