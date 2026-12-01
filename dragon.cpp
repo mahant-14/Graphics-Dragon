@@ -134,7 +134,13 @@ void renderGL(void)
                                        glm::vec3(0.0f, 1.0f, 0.0f));
   spine.root->update_world(dragon_world);
   if (show_cones) spine.root->render_tree();
-  if (show_skin)  skin.render();
+  if (show_skin)
+    {
+      skin.render();
+      glUniform1f(uSpecular, 0.8f);                 // wet eyes (skin.render left uSkinned at 0)
+      for (int s = 0; s < 2; ++s) spine.eyes[s]->render();
+      glUniform1f(uSpecular, 0.3f);
+    }
 
   if (show_membrane)
   {

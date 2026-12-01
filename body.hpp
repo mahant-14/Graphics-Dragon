@@ -13,9 +13,12 @@ namespace drg
   //! Built from a signed distance field and extracted with naive surface nets.
   //! cell = grid spacing in world units (smaller = finer and slower to build).
   Mesh build_body_mesh(float cell = 0.3f);
-  
+
   //! Lower jaw in the rest pose (pelvis frame); a separate closed surface bound to the jaw node.
   Mesh build_jaw_mesh(float cell = 0.3f);  
+
+  //! Both horns in the rest pose (pelvis frame), cream coloured, bound rigidly to the head bone.
+  Mesh build_horn_mesh(float cell = 0.1f);  
 
   //! The body skin, linear-blend skinned to the spine nodes.
   class Skin

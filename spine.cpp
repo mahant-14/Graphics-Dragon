@@ -150,7 +150,7 @@ namespace drg
   {
     // head + jaw + horns + eyes on the tip of the neck; returns the jaw node.
     // v_start: where the neck's v ended, so the scale lattice continues over the head.
-    HNode* build_head(HNode* neck_tip, Chain& chain, float v_start)
+    HNode* build_head(HNode* neck_tip, Chain& chain, float v_start, HNode** eyes_out)
     {
       using namespace spine_params;
       const glm::vec3 X(1.0f, 0.0f, 0.0f), Y(0.0f, 1.0f, 0.0f);
@@ -202,6 +202,7 @@ namespace drg
           HNode* eye = new HNode(head, side > 0 ? "eye_r" : "eye_l", eye_ball,
                                  side * EYE_POS.x, EYE_POS.y, EYE_POS.z, tex_eye);
           eye->set_rest(turn(side * EYE_YAW, Y));
+          eyes_out[side > 0 ? 0 : 1] = eye;
         }
 
       // jaw: hangs off the hinge, extends along +Z, rest pose slightly lifted
@@ -339,7 +340,7 @@ namespace drg
                                  TAIL_PITCH, TAIL_YAW, 0.0f, 0.0f);
 
     // head + jaw: on the far end of the last neck segment
-    s.jaw = build_head(s.chains[NECK].joints.back(), s.chains[HEAD], neck_v);
+    s.jaw = build_head(s.chains[NECK].joints.back(), s.chains[HEAD], neck_v, s.eyes);
     return s;
   }
 }

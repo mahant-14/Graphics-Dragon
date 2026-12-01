@@ -45,6 +45,7 @@ namespace drg
   {
     HNode* root = NULL;              // pelvis; fixed, placed by the world matrix
     HNode* jaw  = NULL;              // child of chains[HEAD].joints[0]
+    HNode* eyes[2] = {NULL, NULL};   // [0] = +X eye, [1] = -X eye (children of the head node)    
     Chain chains[NUM_CHAINS];        // TORSO has just the chest joint
     int sel_chain = NECK, sel_joint = 0;
 

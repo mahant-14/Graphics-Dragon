@@ -21,7 +21,7 @@ namespace drg
     // grid is sampled finer than this, so thinner radii would shred
     const float MIN_RADIUS = 0.5f;
 
-    struct Bone { glm::vec3 a, b; float ra, rb; float sx = 1.0f, sy = 1.0f; };
+    struct Bone { glm::vec3 a, b; float ra, rb; float sx = 1.0f, sy = 1.0f; float rmin = MIN_RADIUS; };
 
     // polynomial smooth minimum: blend width k, largest bulge k/4. Unused in R1 (see notes), used from R3.
     float smin(float a, float b, float k)
@@ -30,11 +30,14 @@ namespace drg
       return std::min(a, b) - h * h * k * 0.25f;
     }
 
+    // smooth maximum: used to subtract shapes with a rounded rim
+    float smax(float a, float b, float k) { return -smin(-a, -b, k); }    
+
     float bone_dist(const glm::vec3& p, const Bone& bn)
     {
       glm::vec3 ab = bn.b - bn.a;
       float t = glm::clamp(glm::dot(p - bn.a, ab) / glm::dot(ab, ab), 0.0f, 1.0f);
-      float r = std::max(glm::mix(bn.ra, bn.rb, t), MIN_RADIUS);
+      float r = std::max(glm::mix(bn.ra, bn.rb, t), bn.rmin);
       glm::vec3 e = p - (bn.a + ab * t);
       e.x /= bn.sx;  e.y /= bn.sy;                       // elliptical section
       return (glm::length(e) - r) * std::min(bn.sx, bn.sy);   // min scale keeps |grad| <= 1
@@ -87,6 +90,10 @@ namespace drg
       float snout = cap(p, glm::vec3(0.0f, 0.3f, z0 + 3.5f), glm::vec3(0.0f, 0.1f, z0 + 8.5f), 1.5f, 0.85f, 0.9f, 0.6f);
       float d = std::min(skull, snout);
 
+      // eye sockets: carve a sphere slightly bigger than the eyeball (r 0.55) at the eye centre
+      const glm::vec3 eye_c(1.15f, 0.5f, z0 + 2.3f);
+      d = smax(d, -(glm::length(q - eye_c) - 0.62f), 0.25f);      
+
       float brow  = cap(q, glm::vec3(0.7f, 1.45f, z0 + 1.4f), glm::vec3(1.4f, 1.2f, z0 + 3.5f), 0.5f, 0.4f, 1.0f, 1.0f);
       float cheek = cap(q, glm::vec3(1.1f, -0.3f, z0 + 0.6f), glm::vec3(1.0f, -0.2f, z0 + 2.6f), 0.7f, 0.5f, 1.0f, 1.0f);
       d = smin(d, brow, 0.6f);
@@ -101,6 +108,20 @@ namespace drg
       return bone_dist(p, Bone{glm::vec3(0.0f, -0.9f, z0 + 0.6f), glm::vec3(0.0f, -0.85f, z0 + 7.3f),
                                0.95f, 0.6f, 0.85f, 0.55f});
     }
+
+    // horn: swept-back curved chain of 3 tapered capsules, mirrored with |x|
+    float horn_sdf(const glm::vec3& p)
+    {
+      const float z0 = head_z();
+      glm::vec3 q(std::fabs(p.x), p.y, p.z);
+      const glm::vec3 P[4] = { glm::vec3(0.9f, 1.2f, z0 + 0.9f), glm::vec3(1.5f, 2.4f, z0 - 0.8f),
+                               glm::vec3(2.1f, 3.0f, z0 - 3.2f), glm::vec3(2.5f, 2.9f, z0 - 5.6f) };
+      const float R[4] = { 0.45f, 0.36f, 0.24f, 0.12f };
+      float d = 1e9f;
+      for (int i = 0; i < 3; ++i)
+        d = std::min(d, bone_dist(q, Bone{P[i], P[i + 1], R[i], R[i + 1], 1.0f, 1.0f, 0.1f}));
+      return d;
+    }    
 
     // the spine bones joined by min, plus the head (the last bone is the head's skinning bone only)
     float body_sdf(const glm::vec3& p, const std::vector<Bone>& bones)
@@ -237,6 +258,15 @@ namespace drg
     return extract_mesh(jaw_sdf, glm::vec3(-4.0f, -4.0f, z0 - 1.0f), glm::vec3(4.0f, 2.0f, z0 + 10.0f), h);
   }  
 
+  Mesh build_horn_mesh(float h)
+  {
+    const float z0 = head_z();
+    Mesh m = extract_mesh(horn_sdf, glm::vec3(-3.5f, 0.0f, z0 - 7.0f), glm::vec3(3.5f, 4.5f, z0 + 3.0f), h);
+    const glm::vec4 cream(0.90f, 0.88f, 0.75f, 1.0f);
+    for (std::size_t i = 0; i < m.size(); ++i) m.colors[i] = cream;
+    return m;
+  }  
+
   namespace
   {
     const float SKIN_TAU = 0.7f;      // blend softness: weight ~ exp(-(d - dmin) / tau)
@@ -304,11 +334,15 @@ namespace drg
     const std::size_t body_count = mesh.size();
     mesh.append(build_jaw_mesh(cell));
     paint_body(mesh, 0.0f, 1.0f);                                  // pelvis frame: z is the body coordinate
+    const std::size_t jaw_end = mesh.size();
+    mesh.append(build_horn_mesh());                                // appended AFTER painting so it stays cream
     std::vector<glm::vec4> idx, wgt;
     compute_skin_weights(mesh, bones, idx, wgt);
-    for (std::size_t v = body_count; v < mesh.size(); ++v)         // jaw: rigid on the jaw bone
+    for (std::size_t v = body_count; v < mesh.size(); ++v)         // jaw and horns: one rigid bone each
       {
-        idx[v] = glm::vec4((float)bones.size(), 0.0f, 0.0f, 0.0f);
+        float bone = (v < jaw_end) ? (float)bones.size()           // jaw node
+                                   : (float)(bones.size() - 1);    // head node
+        idx[v] = glm::vec4(bone, 0.0f, 0.0f, 0.0f);
         wgt[v] = glm::vec4(1.0f, 0.0f, 0.0f, 0.0f);
       }
 
