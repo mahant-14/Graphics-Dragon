@@ -84,4 +84,7 @@ glm::vec3 fill_dir(0.6f, 0.2f, -0.5f),  fill_color(0.18f, 0.22f, 0.30f);
 glm::vec3 sky_ambient(0.30f, 0.34f, 0.42f), ground_ambient(0.14f, 0.12f, 0.10f);
 bool fill_on = true;
 
+bool idle_on = true;                    // T toggles the idle spine wave
+float anim_time = 0.0f;                 // seconds; the single animation clock
+
 #endif

@@ -3,6 +3,7 @@
 #include <cmath>
 #include "textures.hpp"
 #include "body.hpp"
+#include "anim.hpp"
 
 GLuint shaderProgram;
 
@@ -133,6 +134,8 @@ void renderGL(void)
   glm::mat4 dragon_world = glm::translate(glm::mat4(1.0f), dragon_pos)
                          * glm::rotate(glm::mat4(1.0f), glm::radians(dragon_heading),
                                        glm::vec3(0.0f, 1.0f, 0.0f));
+
+  if (idle_on) drg::apply_idle(spine, anim_time);
   spine.root->update_world(dragon_world);
   if (show_cones) spine.root->render_tree();
   if (show_skin)
@@ -200,6 +203,7 @@ int main(int argc, char** argv)
     {
       double now = glfwGetTime();
       frame_dt = std::min((float)(now - last_time), 0.1f);   // cap: a stall must not fling the camera
+      if (idle_on) anim_time += frame_dt;
       last_time = now;
 
       update_motion(window, frame_dt);

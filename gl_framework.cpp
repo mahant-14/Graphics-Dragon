@@ -3,6 +3,7 @@
 #include "spine.hpp"
 #include "wing.hpp"
 #include "leg.hpp"
+extern bool idle_on;
 
 extern GLfloat c_yaw, c_pitch, c_dist;
 extern bool wireframe;
@@ -72,7 +73,8 @@ namespace drg
     if (key == GLFW_KEY_B && action == GLFW_PRESS) { bump_on = !bump_on; return; }
     if (key == GLFW_KEY_G && action == GLFW_PRESS) { show_skin = !show_skin; return; }
     if (key == GLFW_KEY_H && action == GLFW_PRESS) { show_cones = !show_cones; return; }    
-
+    if (key == GLFW_KEY_T && action == GLFW_PRESS) { idle_on = !idle_on; return; }
+    
     // orbit / follow camera: the same keys act on whichever is active
     GLfloat& yaw   = follow_cam ? f_yaw   : c_yaw;
     GLfloat& pitch = follow_cam ? f_pitch : c_pitch;

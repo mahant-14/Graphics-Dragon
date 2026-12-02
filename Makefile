@@ -8,8 +8,8 @@ LDFLAGS=-L/usr/local/lib
 CPPFLAGS=-I/usr/local/include -I./
 
 BIN=dragon
-SRCS=dragon.cpp gl_framework.cpp shader_util.cpp hierarchy_node.cpp shapes.cpp spine.cpp wing.cpp membrane.cpp leg.cpp textures.cpp body.cpp
-INCLUDES=gl_framework.hpp shader_util.hpp hierarchy_node.hpp shapes.hpp spine.hpp wing.hpp membrane.hpp leg.hpp textures.hpp dragon.hpp body.hpp
+SRCS=dragon.cpp gl_framework.cpp shader_util.cpp hierarchy_node.cpp shapes.cpp spine.cpp wing.cpp membrane.cpp leg.cpp textures.cpp body.cpp anim.cpp
+INCLUDES=gl_framework.hpp shader_util.hpp hierarchy_node.hpp shapes.hpp spine.hpp wing.hpp membrane.hpp leg.hpp textures.hpp dragon.hpp body.hpp anim.hpp
 
 all: $(BIN)
 

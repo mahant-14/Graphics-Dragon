@@ -140,4 +140,12 @@ namespace drg
   void HNode::dec_ry(GLfloat step) { ry = std::max(ry - step, ry_min); update_matrices(); }
   void HNode::inc_rz(GLfloat step) { rz = std::min(rz + step, rz_max); update_matrices(); }
   void HNode::dec_rz(GLfloat step) { rz = std::max(rz - step, rz_min); update_matrices(); }
+
+  void HNode::set_rotation(GLfloat x, GLfloat y, GLfloat z)
+  {
+    rx = std::max(rx_min, std::min(x, rx_max));
+    ry = std::max(ry_min, std::min(y, ry_max));
+    rz = std::max(rz_min, std::min(z, rz_max));
+    update_matrices();
+  }
 }

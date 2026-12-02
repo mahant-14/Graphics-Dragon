@@ -262,6 +262,18 @@ namespace drg
   void Chain::curl_pitch(int i, float deg) { bend_x(joints[i], dir * deg); }
   void Chain::curl_yaw(int i, float deg)   { bend_y(joints[i], dir * yaw_flip * deg); }
 
+  void Chain::set_pitch(int i, float deg)
+  {
+    HNode* n = joints[i];
+    n->set_rotation(dir * deg, n->get_ry(), n->get_rz());
+  }
+
+  void Chain::set_yaw(int i, float deg)
+  {
+    HNode* n = joints[i];
+    n->set_rotation(n->get_rx(), dir * yaw_flip * deg, n->get_rz());
+  }
+  
   void Chain::reset()
   {
     for (std::size_t i = 0; i < joints.size(); ++i)

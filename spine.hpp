@@ -35,6 +35,11 @@ namespace drg
     //! +pitch curls the chain down (toward the belly), +yaw curls it toward +X.
     void curl_pitch(int i, float deg);
     void curl_yaw(int i, float deg);
+
+    //! Absolute chain-space angles (same signs as curl_*), clamped to the joint limits
+    void set_pitch(int i, float deg);
+    void set_yaw(int i, float deg);
+    
     void reset();
   };
 

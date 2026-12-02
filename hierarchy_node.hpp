@@ -71,6 +71,9 @@ namespace drg
     void dec_ry(GLfloat step = 3.0f);
     void inc_rz(GLfloat step = 3.0f);
     void dec_rz(GLfloat step = 3.0f);
+    
+    //! Absolute joint angles in degrees, clamped to the limits
+    void set_rotation(GLfloat x, GLfloat y, GLfloat z);
 
     GLfloat get_rx() const { return rx; }
     GLfloat get_ry() const { return ry; }
