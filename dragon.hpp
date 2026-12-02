@@ -19,6 +19,7 @@
 #include "membrane.hpp"
 #include "leg.hpp"
 #include "body.hpp"
+#include "particles.hpp"
 
 // attribute and uniform locations
 GLuint vPosition, vColor, vNormal, texCoord;
@@ -89,5 +90,9 @@ bool fill_on = true;
 
 bool idle_on = false;                    // T toggles the idle spine wave
 float anim_time = 0.0f;                 // seconds; the single animation clock
+
+drg::FireBreath fire;
+bool breathing = false;                 // Q held = fire
+const glm::vec3 MOUTH_OFFSET(0.0f, 0.1f, 9.0f);   // head frame: just past the snout tip (the snout ends at z = 8.5)
 
 #endif

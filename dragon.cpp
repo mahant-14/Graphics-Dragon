@@ -65,6 +65,7 @@ void initBuffersGL(void)
 
   spine.root->update_world(glm::mat4(1.0f));   // rest pose: Skin::init captures the inverse bind matrices
   skin.init(spine, leg_rig, wing_rig); 
+  fire.init();
 }
 
 void update_motion(GLFWwindow* w, float dt)
@@ -149,6 +150,12 @@ void renderGL(void)
       drg::apply_flap(wing_rig, phase, amp, kf);       // additive on top of keyed poses
     }
   spine.root->update_world(dragon_world);
+  {
+    const glm::mat4& H = spine.chains[drg::HEAD].joints[0]->get_world_matrix();
+    glm::vec3 mouth = glm::vec3(H * glm::vec4(MOUTH_OFFSET, 1.0f));
+    glm::vec3 jet = glm::normalize(glm::vec3(H * glm::vec4(0.0f, -0.05f, 1.0f, 0.0f)));
+    fire.update(frame_dt, breathing, mouth, jet);
+  }
   if (show_cones) spine.root->render_tree();
   if (show_skin)
     {
@@ -164,6 +171,7 @@ void renderGL(void)
     membrane.update(spine, wing_rig, leg_rig);   // needs the world matrices from the line above
     membrane.render();
   }
+  fire.render(view_matrix, projection_matrix);
 }
 
 int main(int argc, char** argv)
@@ -223,6 +231,11 @@ int main(int argc, char** argv)
       if (idle_on || flap_on) anim_time += frame_dt;
 
       if (!drg::keyframe_active()) update_motion(window, frame_dt);   // held keys must not move the dragon during playback
+      static bool was_active = false;
+      bool active = drg::keyframe_active();
+      if (active && !was_active) fire.clear();          // a fresh start when an animation begins
+      was_active = active;
+      breathing = !active && glfwGetKey(window, GLFW_KEY_Q) == GLFW_PRESS;
       renderGL();
       drg::keyframe_after_render();                                   // before the swap: reads the back buffer
       glfwSwapBuffers(window);
