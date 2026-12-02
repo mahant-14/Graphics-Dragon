@@ -17,6 +17,8 @@ namespace drg
 
   void keyframe_update(double now);                   // call at the start of each frame
   void keyframe_after_render();                       // call after drawing, before the buffer swap
+
+  void keyframe_toggle_smooth();                      // Catmull-Rom <-> linear interpolation
 }
 
 #endif

@@ -84,6 +84,7 @@ namespace drg
     if (key == GLFW_KEY_L && action == GLFW_PRESS) { keyframe_load();         return; }
     if (key == GLFW_KEY_P && action == GLFW_PRESS) { keyframe_play();   return; }
     if (key == GLFW_KEY_R && action == GLFW_PRESS) { keyframe_record(); return; }
+    if (key == GLFW_KEY_Y && action == GLFW_PRESS) { keyframe_toggle_smooth(); return; }
 
     // orbit / follow camera: the same keys act on whichever is active
     GLfloat& yaw   = follow_cam ? f_yaw   : c_yaw;

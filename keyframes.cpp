@@ -147,6 +147,29 @@ namespace drg
       return last;
     }
 
+    bool smooth_on = true;                             // Y toggles Catmull-Rom / linear
+
+    // slope (value per frame) of field k at keyframe j: chord through the neighbours (Catmull-Rom, correct for uneven spacing)
+    float tangent(size_t j, size_t k)
+    {
+      const size_t n = keyframes.size();
+      if (j == 0 || j + 1 == n) return 0.0f;                              // ease in / ease out
+
+      const Keyframe &p = keyframes[j - 1], &c = keyframes[j], &q = keyframes[j + 1];
+      float left  = (c.values[k] - p.values[k]) / (float)(c.time - p.time);
+      float right = (q.values[k] - c.values[k]) / (float)(q.time - c.time);
+      if (left * right <= 0.0f) return 0.0f;                              // peak or valley: no overshoot
+      return (q.values[k] - p.values[k]) / (float)(q.time - p.time);
+    }
+
+    // cubic Hermite on [a, b] at s in [0, 1]; h = frames in the segment; ma, mb in value per frame
+    float hermite(float pa, float ma, float pb, float mb, float h, float s)
+    {
+      float s2 = s * s, s3 = s2 * s;
+      return (2.0f * s3 - 3.0f * s2 + 1.0f) * pa + (s3 - 2.0f * s2 + s) * h * ma
+           + (-2.0f * s3 + 3.0f * s2) * pb       + (s3 - s2) * h * mb;
+    }
+
     // pose at a (fractional) frame number: linear blend of the two surrounding keyframes
     void apply_at(float f)
     {
@@ -164,9 +187,13 @@ namespace drg
 
       float u = glm::clamp((f - a.time) / (float)(b.time - a.time), 0.0f, 1.0f);
       std::vector<float> v(a.values.size());
+      const float h = (float)(b.time - a.time);
       for (size_t k = 0; k < v.size(); ++k)
-        v[k] = step_mask[k] ? (u < 1.0f ? a.values[k] : b.values[k])
-                            : a.values[k] + (b.values[k] - a.values[k]) * u;
+        {
+          if (step_mask[k])          v[k] = (u < 1.0f) ? a.values[k] : b.values[k];
+          else if (smooth_on)        v[k] = hermite(a.values[k], tangent(i, k), b.values[k], tangent(i + 1, k), h, u);
+          else                       v[k] = a.values[k] + (b.values[k] - a.values[k]) * u;
+        }
       apply(v);
     }
 
@@ -326,5 +353,11 @@ namespace drg
         mode = IDLE;
         std::cout << "Recorded " << record_count << " frames" << std::endl;
       }
+  }
+
+  void keyframe_toggle_smooth()
+  {
+    smooth_on = !smooth_on;
+    std::cout << "Interpolation: " << (smooth_on ? "Catmull-Rom (smooth)" : "linear") << std::endl;
   }
 }
