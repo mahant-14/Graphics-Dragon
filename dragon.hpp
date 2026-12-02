@@ -63,6 +63,7 @@ const glm::vec3 SKY_COLOR(0.55f, 0.68f, 0.85f);   // clear colour and fog colour
 glm::vec3 dragon_pos(0.0f);
 float dragon_heading = 0.0f;            // degrees about +Y; 0 faces +Z
 float dragon_roll = 0.0f;               // degrees about the body axis (+Z); set by auto flight (negative = left wing down)
+float dragon_pitch = 0.0f;              // degrees about the body's X axis; negative = nose up (from the path's climb angle)
 
 drg::Skin skin;       // smooth body skin
 bool show_skin = true;

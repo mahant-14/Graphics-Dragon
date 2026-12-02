@@ -71,25 +71,26 @@ namespace drg
     }
   }
 
-  void apply_flap(WingRig& rig, float t, bool additive)
+  float free_flap_phase(float t) { return 6.2831853f * anim_params::FLAP_HZ * t; }
+
+  void apply_flap(WingRig& rig, float w, float amp, bool additive)
   {
     using namespace anim_params;
-    const float w = 6.2831853f * FLAP_HZ * t;          // omega * t
 
     for (int s = 0; s < 2; ++s)
       {
         Wing& wing = rig.wings[s];
 
-        flap_joint(wing.arm, 0, SHOULDER_A * sinf(w), 0.0f, additive);
-        flap_joint(wing.arm, 1, ELBOW_A * sinf(w - ELBOW_LAG),
-                   ELBOW_FOLD * std::max(0.0f, -cosf(w - FOLD_LAG)), additive);
-        flap_joint(wing.arm, 2, WRIST_A * sinf(w - WRIST_LAG), 0.0f, additive);
+        flap_joint(wing.arm, 0, amp * SHOULDER_A * sinf(w), 0.0f, additive);
+        flap_joint(wing.arm, 1, amp * ELBOW_A * sinf(w - ELBOW_LAG),
+                   amp * ELBOW_FOLD * std::max(0.0f, -cosf(w - FOLD_LAG)), additive);
+        flap_joint(wing.arm, 2, amp * WRIST_A * sinf(w - WRIST_LAG), 0.0f, additive);
 
         for (int f = 0; f < NUM_FINGERS; ++f)
           {
             float stagger = FING_STAGGER * f;
-            flap_joint(wing.fingers[f], 0, FING_A_A * sinf(w - FING_A_LAG - stagger), 0.0f, additive);
-            flap_joint(wing.fingers[f], 1, FING_B_A * sinf(w - FING_B_LAG - stagger), 0.0f, additive);
+            flap_joint(wing.fingers[f], 0, amp * FING_A_A * sinf(w - FING_A_LAG - stagger), 0.0f, additive);
+            flap_joint(wing.fingers[f], 1, amp * FING_B_A * sinf(w - FING_B_LAG - stagger), 0.0f, additive);
           }
       }
   }

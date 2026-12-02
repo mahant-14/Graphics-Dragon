@@ -22,6 +22,7 @@ namespace drg
   void keyframe_toggle_auto_flight();                 // heading and bank from the path <-> keyed heading
 
   float keyframe_seconds();                           // time since the first keyframe, from the frame being shown (the flap clock)
+  void keyframe_flap_state(float& phase, float& amp); // flap phase (radians) and amplitude scale at the frame being shown
 }
 
 #endif

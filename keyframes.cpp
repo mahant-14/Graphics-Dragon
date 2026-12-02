@@ -23,6 +23,7 @@ extern float dragon_heading, dragon_roll;
 extern bool follow_cam, cam_snap, idle_on;
 extern GLfloat c_yaw, c_pitch, c_dist, f_yaw, f_pitch, f_dist;
 extern int win_width, win_height;
+extern float dragon_pitch;
 
 namespace drg
 {
@@ -250,11 +251,40 @@ namespace drg
       return -glm::clamp(phi, -MAX_BANK, MAX_BANK);
     }
 
+    // ---- climb: body pitch and flap coupling ----
+    const float PITCH_EPS = 0.5f;         // units/frame: keeps the climb angle sane when almost still
+    const float MAX_PITCH = 30.0f;        // degrees
+    const float CLIMB_REF = 40.0f;        // effort = 0.5 + climb / CLIMB_REF: +20 deg is full effort, -20 deg is a glide
+    const float HZ_LOW = 0.5f, HZ_HIGH = 1.1f;
+    const float AMP_GLIDE = 0.15f;
+
+    float climb_deg(float f)
+    {
+      glm::vec3 v = path_velocity(f);
+      return glm::degrees(atan2f(v.y, glm::length(glm::vec2(v.x, v.z)) + PITCH_EPS));
+    }
+
+    float flap_effort(float f) { return glm::clamp(0.5f + climb_deg(f) / CLIMB_REF, 0.0f, 1.0f); }
+
+    // phase = integral of 2 pi hz(f') df' / FPS from the first frame to f (midpoint rule, 1-frame steps)
+    float flap_phase_at(float f)
+    {
+      float phase = 0.0f;
+      for (float k = (float)keyframes.front().time; k < f; k += 1.0f)
+        {
+          float step = std::min(1.0f, f - k);
+          float hz = glm::mix(HZ_LOW, HZ_HIGH, flap_effort(k + 0.5f * step));
+          phase += 6.2831853f * hz * step / (float)KEYFRAME_FPS;
+        }
+      return phase;
+    }
+
     void apply_flight(float f)
     {
       float keyed = dragon_heading;                      // the interpolated keyframe value, used only where the path is still
       dragon_heading = heading_at(f, keyed);
       dragon_roll = bank_roll(f, keyed);
+      dragon_pitch = -glm::clamp(climb_deg(f), -MAX_PITCH, MAX_PITCH);
     }
 
     float cur_frame = 0.0f;                            // frame number most recently applied by apply_at
@@ -384,7 +414,7 @@ namespace drg
 
     idle_on = false;
     cam_snap = true;
-    dragon_roll = 0.0f;
+    dragon_roll = dragon_pitch = 0.0f;
     mode = PLAYING;
     start_pending = true;
     std::cout << "Playing " << keyframes.size() << " keyframes at " << KEYFRAME_FPS << " fps" << std::endl;
@@ -409,7 +439,7 @@ namespace drg
     rec_h = win_height;
     idle_on = false;
     cam_snap = true;
-    dragon_roll = 0.0f;
+    dragon_roll = dragon_pitch = 0.0f;
     record_count = 0;
     mode = RECORDING;
     std::cout << "Recording " << last_time() - first_time() + 1 << " frames at "
@@ -430,7 +460,7 @@ namespace drg
           {
             apply_at((float)last_time());
             mode = IDLE;
-            dragon_roll = 0.0f;
+            dragon_roll = dragon_pitch = 0.0f;
             std::cout << "Playback finished" << std::endl;
           }
         else apply_at((float)frame);
@@ -446,7 +476,7 @@ namespace drg
     if (win_width != rec_w || win_height != rec_h)     // a resize would give frames of different sizes
       {
         mode = IDLE;
-        dragon_roll = 0.0f;
+        dragon_roll = dragon_pitch = 0.0f;
         std::cout << "Recording aborted: the window was resized (started at " << rec_w << "x" << rec_h << ")" << std::endl;
         return;
       }
@@ -469,7 +499,7 @@ namespace drg
     if (first_time() + record_count > last_time())
       {
         mode = IDLE;
-        dragon_roll = 0.0f;
+        dragon_roll = dragon_pitch = 0.0f;
         std::cout << "Recorded " << record_count << " frames. Build the video with: make video" << std::endl;
       }
   }
@@ -491,5 +521,12 @@ namespace drg
   {
     if (keyframes.empty()) return 0.0f;
     return (cur_frame - (float)keyframes.front().time) / (float)KEYFRAME_FPS;
+  }
+
+  void keyframe_flap_state(float& phase, float& amp)
+  {
+    if (keyframes.empty()) { phase = 0.0f; amp = 1.0f; return; }
+    phase = flap_phase_at(cur_frame);
+    amp = glm::mix(AMP_GLIDE, 1.0f, sqrtf(flap_effort(cur_frame)));
   }
 }
