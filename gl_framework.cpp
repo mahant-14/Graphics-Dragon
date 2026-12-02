@@ -3,6 +3,8 @@
 #include "spine.hpp"
 #include "wing.hpp"
 #include "leg.hpp"
+#include "keyframes.hpp"
+
 extern bool idle_on;
 
 extern GLfloat c_yaw, c_pitch, c_dist;
@@ -69,11 +71,15 @@ namespace drg
     if (key == GLFW_KEY_M && action == GLFW_PRESS) { show_membrane = !show_membrane; return; }
     if (key == GLFW_KEY_N && action == GLFW_PRESS) { show_normals = !show_normals; return; }
     if (key == GLFW_KEY_C && action == GLFW_PRESS) { follow_cam = !follow_cam; cam_snap = true; return; }
-    if (key == GLFW_KEY_L && action == GLFW_PRESS) { fill_on = !fill_on; return; }
+    if (key == GLFW_KEY_F && action == GLFW_PRESS) { fill_on = !fill_on; return; }
     if (key == GLFW_KEY_B && action == GLFW_PRESS) { bump_on = !bump_on; return; }
     if (key == GLFW_KEY_G && action == GLFW_PRESS) { show_skin = !show_skin; return; }
     if (key == GLFW_KEY_H && action == GLFW_PRESS) { show_cones = !show_cones; return; }    
     if (key == GLFW_KEY_T && action == GLFW_PRESS) { idle_on = !idle_on; return; }
+
+    if (key == GLFW_KEY_S && action == GLFW_PRESS) { keyframe_save();         return; }
+    if (key == GLFW_KEY_L && action == GLFW_PRESS) { keyframe_load();         return; }
+    if (key == GLFW_KEY_P && action == GLFW_PRESS) { keyframe_preview_next(); return; }
     
     // orbit / follow camera: the same keys act on whichever is active
     GLfloat& yaw   = follow_cam ? f_yaw   : c_yaw;
