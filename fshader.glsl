@@ -30,6 +30,10 @@ const float TRI_TILE = 8.0;   // world units per texture tile in the rest pose
 
 uniform float uTranslucency;  // > 0 on the wing membrane: warm light through the sheet
 
+uniform vec3 uFirePos;        // world-space position of the flame light
+uniform vec3 uFireColor;      // colour * strength (zero = off)
+uniform float uFireRange;
+
 // n perturbed by a height field whose screen-space change is (dhdx, dhdy), in world units
 vec3 bumped(vec3 n, vec3 P, float dhdx, float dhdy)
 {
@@ -122,6 +126,11 @@ void main ()
   vec3 light = hemi
              + uKeyColor  * max(dot(n, normalize(uKeyDir)),  0.0)
              + uFillColor * max(dot(n, normalize(uFillDir)), 0.0);
+
+  vec3 toF = uFirePos - worldPos;
+  float dF = length(toF);
+  float fa = clamp(1.0 - (dF * dF) / (uFireRange * uFireRange), 0.0, 1.0);
+  light += uFireColor * (fa * fa) * max(dot(n, toF / max(dF, 1e-3)), 0.0);
 
   vec3 Lk = normalize(uKeyDir);
   vec3 V = normalize(uEyePos - worldPos);

@@ -53,6 +53,10 @@ void initBuffersGL(void)
   uTriplanar = glGetUniformLocation(shaderProgram, "uTriplanar");  
   uTranslucency = glGetUniformLocation(shaderProgram, "uTranslucency");
 
+  uFirePos = glGetUniformLocation(shaderProgram, "uFirePos");
+  uFireColor = glGetUniformLocation(shaderProgram, "uFireColor");
+  uFireRange = glGetUniformLocation(shaderProgram, "uFireRange");
+
   spine = drg::build_spine();
   wing_rig = drg::build_wings(spine.chains[drg::TORSO].joints.back());   // wings ride on the chest  
   membrane.init();
@@ -83,6 +87,7 @@ void update_motion(GLFWwindow* w, float dt)
 void renderGL(void)
 {
   drg::keyframe_update(glfwGetTime());     // playback / recording writes the pose, camera and position first
+
   glClearColor(SKY_COLOR.r, SKY_COLOR.g, SKY_COLOR.b, 1.0f);
   glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
   glUniform3fv(uFogColor, 1, glm::value_ptr(SKY_COLOR));
@@ -92,9 +97,10 @@ void renderGL(void)
   glm::vec3 fc = fill_on ? fill_color : glm::vec3(0.0f);
   glUniform3fv(uFillColor, 1, glm::value_ptr(fc));
   glUniform3fv(uSkyAmbient, 1, glm::value_ptr(sky_ambient));
-  glUniform3fv(uGroundAmbient, 1, glm::value_ptr(ground_ambient));  
+  glUniform3fv(uGroundAmbient, 1, glm::value_ptr(ground_ambient));
   glPolygonMode(GL_FRONT_AND_BACK, wireframe ? GL_LINE : GL_FILL);
 
+  // ---- camera ----
   glm::vec3 eye, target;
   if (follow_cam)
     {
@@ -117,30 +123,17 @@ void renderGL(void)
                                           sinf(pitch),
                                           cosf(pitch) * cosf(yaw));
     }
-  view_matrix = glm::lookAt(eye, target, glm::vec3(0.0f, 1.0f, 0.0f));  
+  view_matrix = glm::lookAt(eye, target, glm::vec3(0.0f, 1.0f, 0.0f));
   glUniform3fv(uEyePos, 1, glm::value_ptr(eye));
 
   float aspect = (win_height > 0) ? (float)win_width / (float)win_height : 1.0f;
   projection_matrix = glm::perspective(glm::radians(60.0f), aspect, 0.5f, 600.0f);
-  
+
   glUniform1i(uShowNormals, show_normals ? 1 : 0);
 
-  const float PATTERN = 40.0f;      // checker period: 2 tiles
-  glm::vec3 snap(floorf(dragon_pos.x / PATTERN) * PATTERN, 0.0f,
-                 floorf(dragon_pos.z / PATTERN) * PATTERN);
-
-  glUniform1f(uSpecular, 0.0f);        // matte ground
-  ground->update_world(glm::translate(glm::mat4(1.0f), snap));
-  ground->render_tree();
-
-  glUniform1f(uSpecular, 0.3f);        // slightly glossy scales
-  glUniform1f(uBumpScale, bump_on ? BUMP_SCALE : 0.0f);
-    glm::mat4 dragon_world = glm::translate(glm::mat4(1.0f), dragon_pos)
-                         * glm::rotate(glm::mat4(1.0f), glm::radians(dragon_heading), glm::vec3(0.0f, 1.0f, 0.0f))
-                         * glm::rotate(glm::mat4(1.0f), glm::radians(dragon_pitch),   glm::vec3(1.0f, 0.0f, 0.0f))
-                         * glm::rotate(glm::mat4(1.0f), glm::radians(dragon_roll),    glm::vec3(0.0f, 0.0f, 1.0f));
-
+  // ---- pose (must come before anything is drawn: the flame light uniforms depend on it) ----
   if (idle_on && !drg::keyframe_active()) drg::apply_idle(spine, anim_time);
+
   if (flap_on)
     {
       bool kf = drg::keyframe_active();
@@ -154,19 +147,47 @@ void renderGL(void)
   drg::HNode* jaw = spine.jaw;
   const float jaw_base = jaw->get_rx();
   jaw->set_rotation(std::max(jaw_base, JAW_OPEN_BREATH * glm::clamp(2.0f * breath, 0.0f, 1.0f)),
-                    jaw->get_ry(), jaw->get_rz());  
+                    jaw->get_ry(), jaw->get_rz());
 
+  glm::mat4 dragon_world = glm::translate(glm::mat4(1.0f), dragon_pos)
+                         * glm::rotate(glm::mat4(1.0f), glm::radians(dragon_heading), glm::vec3(0.0f, 1.0f, 0.0f))
+                         * glm::rotate(glm::mat4(1.0f), glm::radians(dragon_pitch),   glm::vec3(1.0f, 0.0f, 0.0f))
+                         * glm::rotate(glm::mat4(1.0f), glm::radians(dragon_roll),    glm::vec3(0.0f, 0.0f, 1.0f));
   spine.root->update_world(dragon_world);
+
+  // fire emitter and flame light (need the world matrices from the line above)
   {
     const glm::mat4& H = spine.chains[drg::HEAD].joints[0]->get_world_matrix();
     const glm::mat4& J = spine.jaw->get_world_matrix();
     glm::vec3 upper = glm::vec3(H * glm::vec4(LIP_UPPER, 1.0f));
     glm::vec3 lower = glm::vec3(J * glm::vec4(JAW_TIP, 1.0f));
     glm::vec3 jet = glm::normalize(glm::vec3(H * glm::vec4(0.0f, -0.05f, 1.0f, 0.0f)));
-    glm::vec3 mouth = 0.5f * (upper + lower) + jet * 1.0f;    // middle of the gap, 1 unit out so it starts at the lips
+    glm::vec3 mouth = 0.5f * (upper + lower) + jet * 1.0f;
     float intensity = glm::clamp((breath - 0.2f) / 0.8f, 0.0f, 1.0f);
     fire.update(frame_dt, intensity, mouth, jet);
+
+    // flame light: warm, flickering, fades with the fire
+    float t = fire_clock;
+    float flicker = 1.0f + 0.18f * sinf(37.0f * t) + 0.12f * sinf(23.0f * t + 1.3f) + 0.08f * sinf(61.0f * t + 0.4f);
+    glm::vec3 fire_col = glm::vec3(1.0f, 0.55f, 0.20f) * (FIRE_LIGHT_GAIN * intensity * flicker);
+    glm::vec3 fire_pos = mouth + jet * FIRE_LIGHT_AHEAD;
+    glUniform3fv(uFirePos, 1, glm::value_ptr(fire_pos));
+    glUniform3fv(uFireColor, 1, glm::value_ptr(fire_col));
+    glUniform1f(uFireRange, FIRE_LIGHT_RANGE);
   }
+
+  // ---- ground ----
+  const float PATTERN = 40.0f;      // checker period: 2 tiles
+  glm::vec3 snap(floorf(dragon_pos.x / PATTERN) * PATTERN, 0.0f,
+                 floorf(dragon_pos.z / PATTERN) * PATTERN);
+
+  glUniform1f(uSpecular, 0.0f);        // matte ground
+  ground->update_world(glm::translate(glm::mat4(1.0f), snap));
+  ground->render_tree();
+
+  // ---- dragon ----
+  glUniform1f(uSpecular, 0.3f);        // slightly glossy scales
+  glUniform1f(uBumpScale, bump_on ? BUMP_SCALE : 0.0f);
   if (show_cones) spine.root->render_tree();
   if (show_skin)
     {
@@ -177,12 +198,15 @@ void renderGL(void)
     }
 
   if (show_membrane)
-  {
-    glUniform1f(uSpecular, 0.0f);      // matte skin
-    membrane.update(spine, wing_rig, leg_rig);   // needs the world matrices from the line above
-    membrane.render();
-  }
+    {
+      glUniform1f(uSpecular, 0.0f);      // matte skin
+      membrane.update(spine, wing_rig, leg_rig);   // needs the world matrices from update_world above
+      membrane.render();
+    }
+
+  // ---- fire: additive billboards, drawn last so the opaque scene is already in the depth buffer ----
   fire.render(view_matrix, projection_matrix);
+
   jaw->set_rotation(jaw_base, jaw->get_ry(), jaw->get_rz());      // undo the breath opening
 }
 
@@ -245,8 +269,9 @@ int main(int argc, char** argv)
       if (!drg::keyframe_active()) update_motion(window, frame_dt);   // held keys must not move the dragon during playback
       static bool was_active = false;
       bool active = drg::keyframe_active();
-      if (active && !was_active) fire.clear();          // a fresh start when an animation begins
+      if (active && !was_active) { fire.clear(); fire_clock = 0.0f; }   // a fresh start when an animation begins
       was_active = active;
+      fire_clock += frame_dt;
       if (!active)
         {
           float target = (glfwGetKey(window, GLFW_KEY_Q) == GLFW_PRESS) ? 1.0f : 0.0f;

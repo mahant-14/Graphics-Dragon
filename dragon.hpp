@@ -31,6 +31,7 @@ GLuint uBumpScale;                 // with the other uniform locations
 GLuint vBoneIdx, vBoneWgt, uSkinned;
 GLuint uTriplanar;
 GLuint uTranslucency;
+GLuint uFirePos, uFireColor, uFireRange;
 
 glm::mat4 view_matrix;
 glm::mat4 projection_matrix;
@@ -97,5 +98,9 @@ const float BREATH_ATTACK = 6.0f, BREATH_RELEASE = 3.0f;   // per second, free m
 const float JAW_OPEN_BREATH = 28.0f;    // degrees of jaw opening at full breath (the jaw limit is 40)
 const glm::vec3 LIP_UPPER(0.0f, -0.41f, 8.4f);    // head frame: underside of the snout at the tip
 const glm::vec3 JAW_TIP(0.0f, 0.08f, 6.5f);       // jaw frame (origin at the hinge): top of the lower jaw at its tip
+float fire_clock = 0.0f;                // seconds; drives the flicker (reset when an animation starts)
+const float FIRE_LIGHT_GAIN = 2.2f;     // light strength at full intensity
+const float FIRE_LIGHT_RANGE = 110.0f;  // units
+const float FIRE_LIGHT_AHEAD = 18.0f;   // units along the jet from the mouth: the centre of the flame
 
 #endif
