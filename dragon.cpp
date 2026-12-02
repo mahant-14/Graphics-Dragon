@@ -4,6 +4,7 @@
 #include "textures.hpp"
 #include "body.hpp"
 #include "anim.hpp"
+#include "keyframes.hpp"
 
 GLuint shaderProgram;
 
@@ -79,6 +80,7 @@ void update_motion(GLFWwindow* w, float dt)
 
 void renderGL(void)
 {
+  drg::keyframe_update(glfwGetTime());     // playback / recording writes the pose, camera and position first
   glClearColor(SKY_COLOR.r, SKY_COLOR.g, SKY_COLOR.b, 1.0f);
   glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
   glUniform3fv(uFogColor, 1, glm::value_ptr(SKY_COLOR));
@@ -135,7 +137,7 @@ void renderGL(void)
                          * glm::rotate(glm::mat4(1.0f), glm::radians(dragon_heading),
                                        glm::vec3(0.0f, 1.0f, 0.0f));
 
-  if (idle_on) drg::apply_idle(spine, anim_time);
+  if (idle_on && !drg::keyframe_active()) drg::apply_idle(spine, anim_time);
   spine.root->update_world(dragon_world);
   if (show_cones) spine.root->render_tree();
   if (show_skin)
@@ -202,12 +204,14 @@ int main(int argc, char** argv)
   while (glfwWindowShouldClose(window) == 0)
     {
       double now = glfwGetTime();
-      frame_dt = std::min((float)(now - last_time), 0.1f);   // cap: a stall must not fling the camera
-      if (idle_on) anim_time += frame_dt;
+      frame_dt = drg::keyframe_recording() ? 1.0f / drg::KEYFRAME_FPS
+                                           : std::min((float)(now - last_time), 0.1f);
       last_time = now;
+      if (idle_on) anim_time += frame_dt;
 
-      update_motion(window, frame_dt);
+      if (!drg::keyframe_active()) update_motion(window, frame_dt);   // held keys must not move the dragon during playback
       renderGL();
+      drg::keyframe_after_render();                                   // before the swap: reads the back buffer
       glfwSwapBuffers(window);
       glfwPollEvents();
     }

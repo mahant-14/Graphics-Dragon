@@ -9,7 +9,7 @@ CPPFLAGS=-I/usr/local/include -I./
 
 BIN=dragon
 SRCS=dragon.cpp gl_framework.cpp shader_util.cpp hierarchy_node.cpp shapes.cpp spine.cpp wing.cpp membrane.cpp leg.cpp textures.cpp body.cpp anim.cpp keyframes.cpp
-INCLUDES=gl_framework.hpp shader_util.hpp hierarchy_node.hpp shapes.hpp spine.hpp wing.hpp membrane.hpp leg.hpp textures.hpp dragon.hpp body.hpp anim.hpp keyframes.hpp
+INCLUDES=gl_framework.hpp shader_util.hpp hierarchy_node.hpp shapes.hpp spine.hpp wing.hpp membrane.hpp leg.hpp textures.hpp dragon.hpp body.hpp anim.hpp keyframes.hpp stb_image_write.h
 
 all: $(BIN)
 

@@ -10,6 +10,9 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include <sys/stat.h>
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include "stb_image_write.h"
 
 extern drg::Spine spine;
 extern drg::WingRig wing_rig;
@@ -18,6 +21,7 @@ extern glm::vec3 dragon_pos;
 extern float dragon_heading;
 extern bool follow_cam, cam_snap, idle_on;
 extern GLfloat c_yaw, c_pitch, c_dist, f_yaw, f_pitch, f_dist;
+extern int win_width, win_height;
 
 namespace drg
 {
@@ -108,7 +112,6 @@ namespace drg
 
     std::vector<Keyframe> keyframes;
     std::vector<char> step_mask;                       // used by interpolation in 4b-2
-    size_t preview_index = 0;
 
     void capture(std::vector<float>& values)
     {
@@ -142,6 +145,46 @@ namespace drg
           while (ls >> v) values.push_back(v);
         }
       return last;
+    }
+
+    // pose at a (fractional) frame number: linear blend of the two surrounding keyframes
+    void apply_at(float f)
+    {
+      size_t i = 0;
+      while (i + 2 < keyframes.size() && f >= keyframes[i + 1].time) ++i;
+
+      const Keyframe& a = keyframes[i];
+      if (keyframes.size() == 1)
+        {
+          std::vector<float> v = a.values;
+          apply(v);
+          return;
+        }
+      const Keyframe& b = keyframes[i + 1];
+
+      float u = glm::clamp((f - a.time) / (float)(b.time - a.time), 0.0f, 1.0f);
+      std::vector<float> v(a.values.size());
+      for (size_t k = 0; k < v.size(); ++k)
+        v[k] = step_mask[k] ? (u < 1.0f ? a.values[k] : b.values[k])
+                            : a.values[k] + (b.values[k] - a.values[k]) * u;
+      apply(v);
+    }
+
+    // ---- the animation clock ----
+    enum Mode { IDLE, PLAYING, RECORDING };
+    Mode mode = IDLE;
+    double play_start = 0.0;
+    int record_count = 0;
+    bool start_pending = false;                        // the clock starts on the first update after P
+
+    int first_time() { return keyframes.front().time; }
+    int last_time()  { return keyframes.back().time; }
+
+    bool have_keyframes()
+    {
+      if (!keyframes.empty()) return true;
+      std::cout << "No keyframes loaded: press L first" << std::endl;
+      return false;
     }
   }
 
@@ -208,20 +251,80 @@ namespace drg
       }
 
     keyframes = loaded;
-    preview_index = 0;
     std::cout << "Loaded " << keyframes.size() << " keyframes from " << KEYFRAME_FILE << std::endl;
   }
 
-  void keyframe_preview_next()
+  void keyframe_play()
   {
-    if (keyframes.empty()) { std::cout << "No keyframes loaded: press L first" << std::endl; return; }
-    
-    Keyframe& k = keyframes[preview_index];
-    std::vector<float> v = k.values;
-    apply(v);
-    idle_on = false;                                   // the idle would overwrite the applied pose
-    cam_snap = true;                                   // the follow camera jumps instead of gliding
-    std::cout << "Keyframe " << preview_index << " (frame " << k.time << ")" << std::endl;
-    preview_index = (preview_index + 1) % keyframes.size();
+    if (mode != IDLE)
+      {
+        mode = IDLE;
+        std::cout << "Playback stopped" << std::endl;
+        return;
+      }
+    if (!have_keyframes()) return;
+
+    idle_on = false;
+    cam_snap = true;
+    mode = PLAYING;
+    start_pending = true;
+    std::cout << "Playing " << keyframes.size() << " keyframes at " << KEYFRAME_FPS << " fps" << std::endl;
+  }
+
+  void keyframe_record()
+  {
+    if (mode != IDLE) return;
+    if (!have_keyframes()) return;
+
+    mkdir("frames", 0755);
+    idle_on = false;
+    cam_snap = true;
+    record_count = 0;
+    mode = RECORDING;
+    std::cout << "Recording " << last_time() - first_time() + 1 << " frames to frames/" << std::endl;
+  }
+
+  bool keyframe_active()    { return mode != IDLE; }
+  bool keyframe_recording() { return mode == RECORDING; }
+
+  void keyframe_update(double now)
+  {
+    if (mode == PLAYING)
+      {
+        if (start_pending) { play_start = now; start_pending = false; }
+
+        int frame = first_time() + (int)((now - play_start) * KEYFRAME_FPS);
+        if (frame >= last_time())
+          {
+            apply_at((float)last_time());
+            mode = IDLE;
+            std::cout << "Playback finished" << std::endl;
+          }
+        else apply_at((float)frame);
+      }
+    else if (mode == RECORDING)
+      apply_at((float)(first_time() + record_count));
+  }
+
+  void keyframe_after_render()
+  {
+    if (mode != RECORDING) return;
+
+    std::vector<unsigned char> pixels((size_t)win_width * win_height * 3);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadBuffer(GL_BACK);
+    glReadPixels(0, 0, win_width, win_height, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+
+    char name[64];
+    snprintf(name, sizeof name, "frames/frame-%05d.png", record_count);
+    stbi_flip_vertically_on_write(1);
+    stbi_write_png(name, win_width, win_height, 3, pixels.data(), win_width * 3);
+
+    ++record_count;
+    if (first_time() + record_count > last_time())
+      {
+        mode = IDLE;
+        std::cout << "Recorded " << record_count << " frames" << std::endl;
+      }
   }
 }

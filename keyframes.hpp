@@ -9,7 +9,14 @@ namespace drg
 
   void keyframe_save();                               // append the current pose
   void keyframe_load();                               // read and validate the file
-  void keyframe_preview_next();                       // apply the next loaded keyframe (temporary, replaced by playback on P)
+  void keyframe_play();                               // start playback (stops it if already running)
+  void keyframe_record();                             // render every frame of the loaded range to frames/
+
+  bool keyframe_active();                             // true while playing or recording
+  bool keyframe_recording();
+
+  void keyframe_update(double now);                   // call at the start of each frame
+  void keyframe_after_render();                       // call after drawing, before the buffer swap
 }
 
 #endif

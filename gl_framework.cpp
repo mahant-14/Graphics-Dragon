@@ -66,6 +66,9 @@ namespace drg
         return;
       }
 
+    // while playing or recording, ignore everything except Esc (above) and P
+    if (keyframe_active() && key != GLFW_KEY_P) return;
+
     // ---- view ----
     if (key == GLFW_KEY_TAB && action == GLFW_PRESS) { wireframe = !wireframe; return; }
     if (key == GLFW_KEY_M && action == GLFW_PRESS) { show_membrane = !show_membrane; return; }
@@ -79,8 +82,9 @@ namespace drg
 
     if (key == GLFW_KEY_S && action == GLFW_PRESS) { keyframe_save();         return; }
     if (key == GLFW_KEY_L && action == GLFW_PRESS) { keyframe_load();         return; }
-    if (key == GLFW_KEY_P && action == GLFW_PRESS) { keyframe_preview_next(); return; }
-    
+    if (key == GLFW_KEY_P && action == GLFW_PRESS) { keyframe_play();   return; }
+    if (key == GLFW_KEY_R && action == GLFW_PRESS) { keyframe_record(); return; }
+
     // orbit / follow camera: the same keys act on whichever is active
     GLfloat& yaw   = follow_cam ? f_yaw   : c_yaw;
     GLfloat& pitch = follow_cam ? f_pitch : c_pitch;
