@@ -13,12 +13,13 @@
 #include <sys/stat.h>
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
+#include <algorithm>
 
 extern drg::Spine spine;
 extern drg::WingRig wing_rig;
 extern drg::LegRig leg_rig;
 extern glm::vec3 dragon_pos;
-extern float dragon_heading;
+extern float dragon_heading, dragon_roll;
 extern bool follow_cam, cam_snap, idle_on;
 extern GLfloat c_yaw, c_pitch, c_dist, f_yaw, f_pitch, f_dist;
 extern int win_width, win_height;
@@ -158,7 +159,7 @@ namespace drg
       const Keyframe &p = keyframes[j - 1], &c = keyframes[j], &q = keyframes[j + 1];
       float left  = (c.values[k] - p.values[k]) / (float)(c.time - p.time);
       float right = (q.values[k] - c.values[k]) / (float)(q.time - c.time);
-      if (left * right <= 0.0f) return 0.0f;                              // peak or valley: no overshoot
+      if (k >= 3 && left * right <= 0.0f) return 0.0f;                    // peak or valley: no overshoot (joints only; positions use plain Catmull-Rom)
       return (q.values[k] - p.values[k]) / (float)(q.time - p.time);
     }
 
@@ -170,11 +171,96 @@ namespace drg
            + (-2.0f * s3 + 3.0f * s2) * pb       + (s3 - s2) * h * mb;
     }
 
-    // pose at a (fractional) frame number: linear blend of the two surrounding keyframes
-    void apply_at(float f)
+    // derivative of hermite() with respect to the frame number (value per frame)
+    float hermite_d(float pa, float ma, float pb, float mb, float h, float s)
+    {
+      float s2 = s * s;
+      return ((6.0f * s2 - 6.0f * s) * pa + (3.0f * s2 - 4.0f * s + 1.0f) * h * ma
+            + (-6.0f * s2 + 6.0f * s) * pb + (3.0f * s2 - 2.0f * s) * h * mb) / h;
+    }
+
+    // ---- auto flight: heading and bank from the path ----
+    const int   POS_FIELD   = 0;          // dragon_pos is the first three values (visit_scene order)
+    const float BANK_WINDOW = 6.0f;       // frames each side used to measure the turn rate
+    const float BANK_G      = 100.0f;     // effective gravity (units/s^2): tan(bank) = v * omega / G; lower = more lean
+    const float MAX_BANK    = 45.0f;      // degrees
+    bool auto_flight = true;
+
+    float wrap_180(float deg) { return deg - 360.0f * floorf((deg + 180.0f) / 360.0f); }
+
+    size_t segment_of(float f)
     {
       size_t i = 0;
       while (i + 2 < keyframes.size() && f >= keyframes[i + 1].time) ++i;
+      return i;
+    }
+
+    // velocity of dragon_pos at frame f, in units per frame (zero with a single keyframe)
+    glm::vec3 path_velocity(float f)
+    {
+      if (keyframes.size() < 2) return glm::vec3(0.0f);
+      f = glm::clamp(f, (float)keyframes.front().time, (float)keyframes.back().time);
+
+      size_t i = segment_of(f);
+      const Keyframe &a = keyframes[i], &b = keyframes[i + 1];
+      float h = (float)(b.time - a.time);
+      float s = glm::clamp((f - a.time) / h, 0.0f, 1.0f);
+
+      glm::vec3 v;
+      for (int c = 0; c < 3; ++c)
+        {
+          size_t k = POS_FIELD + c;
+          v[c] = smooth_on ? hermite_d(a.values[k], tangent(i, k), b.values[k], tangent(i + 1, k), h, s)
+                           : (b.values[k] - a.values[k]) / h;
+        }
+      return v;
+    }
+
+    // direction of travel as a heading in degrees; 'fallback' where the dragon is not moving
+    float heading_at(float f, float fallback)
+    {
+      if (keyframes.size() < 2) return fallback;
+      glm::vec3 v = path_velocity(f);
+      glm::vec2 d(v.x, v.z);
+
+      if (glm::length(d) < 1e-3f)                       // zero-speed end of a segment: use the chord instead
+        {
+          f = glm::clamp(f, (float)keyframes.front().time, (float)keyframes.back().time);
+          size_t i = segment_of(f);
+          const Keyframe &a = keyframes[i], &b = keyframes[i + 1];
+          d = glm::vec2(b.values[POS_FIELD] - a.values[POS_FIELD], b.values[POS_FIELD + 2] - a.values[POS_FIELD + 2]);
+        }
+      if (glm::length(d) < 1e-3f) return fallback;
+      return glm::degrees(atan2f(d.x, d.y));            // forward = (sin h, 0, cos h)
+    }
+
+    // bank angle for a coordinated turn: tan(phi) = v * omega / g; negative roll = left wing down = left turn
+    float bank_roll(float f, float fallback)
+    {
+      float fa = std::max((float)keyframes.front().time, f - BANK_WINDOW);
+      float fb = std::min((float)keyframes.back().time,  f + BANK_WINDOW);
+      if (fb - fa < 1e-3f) return 0.0f;
+
+      float dh = wrap_180(heading_at(fb, fallback) - heading_at(fa, fallback));       // degrees over the window
+      float omega = glm::radians(dh) / (fb - fa) * (float)KEYFRAME_FPS;               // rad/s
+      glm::vec3 v = path_velocity(f);
+      float speed = glm::length(glm::vec2(v.x, v.z)) * (float)KEYFRAME_FPS;           // units/s
+
+      float phi = glm::degrees(atanf(speed * omega / BANK_G));
+      return -glm::clamp(phi, -MAX_BANK, MAX_BANK);
+    }
+
+    void apply_flight(float f)
+    {
+      float keyed = dragon_heading;                      // the interpolated keyframe value, used only where the path is still
+      dragon_heading = heading_at(f, keyed);
+      dragon_roll = bank_roll(f, keyed);
+    }
+
+    // pose at a (fractional) frame number: linear blend of the two surrounding keyframes
+    void apply_at(float f)
+    {
+      size_t i = segment_of(f);
 
       const Keyframe& a = keyframes[i];
       if (keyframes.size() == 1)
@@ -195,6 +281,7 @@ namespace drg
           else                       v[k] = a.values[k] + (b.values[k] - a.values[k]) * u;
         }
       apply(v);
+      if (auto_flight) apply_flight(f);
     }
 
     // ---- the animation clock ----
@@ -293,6 +380,7 @@ namespace drg
 
     idle_on = false;
     cam_snap = true;
+    dragon_roll = 0.0f;
     mode = PLAYING;
     start_pending = true;
     std::cout << "Playing " << keyframes.size() << " keyframes at " << KEYFRAME_FPS << " fps" << std::endl;
@@ -307,6 +395,7 @@ namespace drg
     idle_on = false;
     cam_snap = true;
     record_count = 0;
+    dragon_roll = 0.0f;
     mode = RECORDING;
     std::cout << "Recording " << last_time() - first_time() + 1 << " frames to frames/" << std::endl;
   }
@@ -325,6 +414,7 @@ namespace drg
           {
             apply_at((float)last_time());
             mode = IDLE;
+            dragon_roll = 0.0f;
             std::cout << "Playback finished" << std::endl;
           }
         else apply_at((float)frame);
@@ -351,6 +441,7 @@ namespace drg
     if (first_time() + record_count > last_time())
       {
         mode = IDLE;
+        dragon_roll = 0.0f;
         std::cout << "Recorded " << record_count << " frames" << std::endl;
       }
   }
@@ -359,5 +450,12 @@ namespace drg
   {
     smooth_on = !smooth_on;
     std::cout << "Interpolation: " << (smooth_on ? "Catmull-Rom (smooth)" : "linear") << std::endl;
+  }
+
+  void keyframe_toggle_auto_flight()
+  {
+    auto_flight = !auto_flight;
+    if (!auto_flight) dragon_roll = 0.0f;
+    std::cout << "Auto flight (heading + bank from the path): " << (auto_flight ? "ON" : "OFF") << std::endl;
   }
 }

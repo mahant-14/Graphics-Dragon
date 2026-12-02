@@ -134,8 +134,8 @@ void renderGL(void)
   glUniform1f(uSpecular, 0.3f);        // slightly glossy scales
   glUniform1f(uBumpScale, bump_on ? BUMP_SCALE : 0.0f);
   glm::mat4 dragon_world = glm::translate(glm::mat4(1.0f), dragon_pos)
-                         * glm::rotate(glm::mat4(1.0f), glm::radians(dragon_heading),
-                                       glm::vec3(0.0f, 1.0f, 0.0f));
+                         * glm::rotate(glm::mat4(1.0f), glm::radians(dragon_heading), glm::vec3(0.0f, 1.0f, 0.0f))
+                         * glm::rotate(glm::mat4(1.0f), glm::radians(dragon_roll),    glm::vec3(0.0f, 0.0f, 1.0f));
 
   if (idle_on && !drg::keyframe_active()) drg::apply_idle(spine, anim_time);
   spine.root->update_world(dragon_world);

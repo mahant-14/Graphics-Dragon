@@ -19,6 +19,7 @@ namespace drg
   void keyframe_after_render();                       // call after drawing, before the buffer swap
 
   void keyframe_toggle_smooth();                      // Catmull-Rom <-> linear interpolation
+  void keyframe_toggle_auto_flight();                 // heading and bank from the path <-> keyed heading
 }
 
 #endif
