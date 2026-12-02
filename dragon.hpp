@@ -93,6 +93,7 @@ float anim_time = 0.0f;                 // seconds; the single animation clock
 
 drg::FireBreath fire;
 bool breathing = false;                 // Q held = fire
-const glm::vec3 MOUTH_OFFSET(0.0f, 0.1f, 9.0f);   // head frame: just past the snout tip (the snout ends at z = 8.5)
+const glm::vec3 LIP_UPPER(0.0f, -0.41f, 8.4f);    // head frame: underside of the snout at the tip
+const glm::vec3 JAW_TIP(0.0f, 0.08f, 6.5f);       // jaw frame (origin at the hinge): top of the lower jaw at its tip
 
 #endif

@@ -152,8 +152,11 @@ void renderGL(void)
   spine.root->update_world(dragon_world);
   {
     const glm::mat4& H = spine.chains[drg::HEAD].joints[0]->get_world_matrix();
-    glm::vec3 mouth = glm::vec3(H * glm::vec4(MOUTH_OFFSET, 1.0f));
+    const glm::mat4& J = spine.jaw->get_world_matrix();
+    glm::vec3 upper = glm::vec3(H * glm::vec4(LIP_UPPER, 1.0f));
+    glm::vec3 lower = glm::vec3(J * glm::vec4(JAW_TIP, 1.0f));
     glm::vec3 jet = glm::normalize(glm::vec3(H * glm::vec4(0.0f, -0.05f, 1.0f, 0.0f)));
+    glm::vec3 mouth = 0.5f * (upper + lower) + jet * 1.0f;    // middle of the gap, 1 unit out so it starts at the lips
     fire.update(frame_dt, breathing, mouth, jet);
   }
   if (show_cones) spine.root->render_tree();
