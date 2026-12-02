@@ -84,6 +84,18 @@ void update_motion(GLFWwindow* w, float dt)
   dragon_pos += glm::vec3(sinf(h), 0.0f, cosf(h)) * (move * MOVE_SPEED * dt);
 }
 
+void update_mood(float dt)
+{
+  float step = MOOD_RATE * dt;
+  if (mood < mood_target)      mood = std::min(mood + step, mood_target);
+  else if (mood > mood_target) mood = std::max(mood - step, mood_target);
+
+  key_color      = glm::mix(MOOD_DAY.key,        MOOD_DUSK.key,        mood);
+  sky_ambient    = glm::mix(MOOD_DAY.sky_amb,    MOOD_DUSK.sky_amb,    mood);
+  ground_ambient = glm::mix(MOOD_DAY.ground_amb, MOOD_DUSK.ground_amb, mood);
+  SKY_COLOR      = glm::mix(MOOD_DAY.sky,        MOOD_DUSK.sky,        mood);
+}
+
 void renderGL(void)
 {
   drg::keyframe_update(glfwGetTime());     // playback / recording writes the pose, camera and position first
@@ -263,6 +275,7 @@ int main(int argc, char** argv)
       double now = glfwGetTime();
       frame_dt = drg::keyframe_recording() ? 1.0f / drg::KEYFRAME_FPS
                                            : std::min((float)(now - last_time), 0.1f);
+      update_mood(frame_dt);
       last_time = now;
       if (idle_on || flap_on) anim_time += frame_dt;
 

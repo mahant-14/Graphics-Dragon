@@ -59,7 +59,7 @@ drg::LegRig leg_rig;
 const float GROUND_Y = -18.0f;       // height of the feet; tune against the legs
 drg::HNode* ground = NULL;
 
-const glm::vec3 SKY_COLOR(0.55f, 0.68f, 0.85f);   // clear colour and fog colour
+glm::vec3 SKY_COLOR(0.55f, 0.68f, 0.85f);   // clear colour and fog colour
 
 // dragon pose in the world (stage 4 will drive these from the flight path)
 glm::vec3 dragon_pos(0.0f);
@@ -87,6 +87,17 @@ const float FOLLOW_RATE = 3.0f;         // k in the smoothing formula
 glm::vec3 key_dir(-0.5f, 1.0f, 0.4f),   key_color(0.75f, 0.72f, 0.65f);
 glm::vec3 fill_dir(0.6f, 0.2f, -0.5f),  fill_color(0.18f, 0.22f, 0.30f);
 glm::vec3 sky_ambient(0.30f, 0.34f, 0.42f), ground_ambient(0.14f, 0.12f, 0.10f);
+
+// day <-> dusk (D toggles; the lighting values above are blended from these presets every frame)
+struct Mood { glm::vec3 key, sky_amb, ground_amb, sky; };
+const Mood MOOD_DAY  = { glm::vec3(0.75f, 0.72f, 0.65f), glm::vec3(0.30f, 0.34f, 0.42f),
+                         glm::vec3(0.14f, 0.12f, 0.10f), glm::vec3(0.55f, 0.68f, 0.85f) };
+const Mood MOOD_DUSK = { glm::vec3(0.35f, 0.33f, 0.40f), glm::vec3(0.14f, 0.15f, 0.22f),
+                         glm::vec3(0.07f, 0.06f, 0.06f), glm::vec3(0.25f, 0.28f, 0.42f) };
+float mood = 0.0f;                      // 0 = day, 1 = dusk (current blend)
+float mood_target = 0.0f;
+const float MOOD_RATE = 1.0f;           // blend units per second: a full fade takes 1 s
+
 bool fill_on = true;
 
 bool idle_on = false;                    // T toggles the idle spine wave
