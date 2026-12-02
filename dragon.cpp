@@ -1,6 +1,7 @@
 #include "dragon.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include "textures.hpp"
 #include "body.hpp"
 #include "anim.hpp"
@@ -170,6 +171,9 @@ int main(int argc, char** argv)
   glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
   glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
+  if (argc >= 3) { win_width = atoi(argv[1]); win_height = atoi(argv[2]); }   // e.g. ./dragon 1280 720
+  glfwWindowHint(GLFW_SAMPLES, 4);
+  
   window = glfwCreateWindow(win_width, win_height, "dragon", NULL, NULL);
   if (!window)
     {

@@ -36,6 +36,7 @@ namespace drg
     glDepthFunc(GL_LESS);
     //Enable depth testing
     glEnable(GL_DEPTH_TEST);
+    glEnable(GL_MULTISAMPLE);
   }
 
   //!GLFW Error Callback
@@ -86,7 +87,7 @@ namespace drg
     if (key == GLFW_KEY_R && action == GLFW_PRESS) { keyframe_record(); return; }
     if (key == GLFW_KEY_Y && action == GLFW_PRESS) { keyframe_toggle_smooth(); return; }
     if (key == GLFW_KEY_E && action == GLFW_PRESS) { keyframe_toggle_auto_flight(); return; }
-    
+
     // orbit / follow camera: the same keys act on whichever is active
     GLfloat& yaw   = follow_cam ? f_yaw   : c_yaw;
     GLfloat& pitch = follow_cam ? f_pitch : c_pitch;

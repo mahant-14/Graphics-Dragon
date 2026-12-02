@@ -18,3 +18,8 @@ $(BIN): $(SRCS) $(INCLUDES)
 
 clean:
 	rm -f *~ *.o $(BIN)
+
+video:
+	ffmpeg -y -framerate 30 -i frames/frame-%05d.png -vf "pad=ceil(iw/2)*2:ceil(ih/2)*2" -c:v libx264 -pix_fmt yuv420p -crf 18 dragon.mp4
+
+.PHONY: all clean video

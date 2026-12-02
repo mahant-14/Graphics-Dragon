@@ -289,6 +289,7 @@ namespace drg
     Mode mode = IDLE;
     double play_start = 0.0;
     int record_count = 0;
+    int rec_w = 0, rec_h = 0;                          // framebuffer size when the recording started
     bool start_pending = false;                        // the clock starts on the first update after P
 
     int first_time() { return keyframes.front().time; }
@@ -392,12 +393,24 @@ namespace drg
     if (!have_keyframes()) return;
 
     mkdir("frames", 0755);
+
+    // remove the frames of an earlier, longer recording: ffmpeg would append them to the video
+    char old_name[64];
+    for (int i = 0; ; ++i)
+      {
+        snprintf(old_name, sizeof old_name, "frames/frame-%05d.png", i);
+        if (std::remove(old_name) != 0) break;
+      }
+
+    rec_w = win_width;
+    rec_h = win_height;
     idle_on = false;
     cam_snap = true;
-    record_count = 0;
     dragon_roll = 0.0f;
+    record_count = 0;
     mode = RECORDING;
-    std::cout << "Recording " << last_time() - first_time() + 1 << " frames to frames/" << std::endl;
+    std::cout << "Recording " << last_time() - first_time() + 1 << " frames at "
+              << rec_w << "x" << rec_h << " to frames/" << std::endl;
   }
 
   bool keyframe_active()    { return mode != IDLE; }
@@ -427,22 +440,34 @@ namespace drg
   {
     if (mode != RECORDING) return;
 
-    std::vector<unsigned char> pixels((size_t)win_width * win_height * 3);
+    if (win_width != rec_w || win_height != rec_h)     // a resize would give frames of different sizes
+      {
+        mode = IDLE;
+        dragon_roll = 0.0f;
+        std::cout << "Recording aborted: the window was resized (started at " << rec_w << "x" << rec_h << ")" << std::endl;
+        return;
+      }
+
+    std::vector<unsigned char> pixels((size_t)rec_w * rec_h * 3);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glReadBuffer(GL_BACK);
-    glReadPixels(0, 0, win_width, win_height, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+    glReadPixels(0, 0, rec_w, rec_h, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
 
     char name[64];
     snprintf(name, sizeof name, "frames/frame-%05d.png", record_count);
     stbi_flip_vertically_on_write(1);
-    stbi_write_png(name, win_width, win_height, 3, pixels.data(), win_width * 3);
+    stbi_write_png(name, rec_w, rec_h, 3, pixels.data(), rec_w * 3);
 
     ++record_count;
+    int total = last_time() - first_time() + 1;
+    if (record_count % 30 == 0 && record_count < total)
+      std::cout << "  " << record_count << " / " << total << std::endl;
+
     if (first_time() + record_count > last_time())
       {
         mode = IDLE;
         dragon_roll = 0.0f;
-        std::cout << "Recorded " << record_count << " frames" << std::endl;
+        std::cout << "Recorded " << record_count << " frames. Build the video with: make video" << std::endl;
       }
   }
 
