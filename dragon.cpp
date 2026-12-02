@@ -48,6 +48,7 @@ void initBuffersGL(void)
   vBoneWgt = glGetAttribLocation(shaderProgram, "vBoneWgt");
   uSkinned = glGetUniformLocation(shaderProgram, "uSkinned");
   uTriplanar = glGetUniformLocation(shaderProgram, "uTriplanar");  
+  uTranslucency = glGetUniformLocation(shaderProgram, "uTranslucency");
 
   spine = drg::build_spine();
   wing_rig = drg::build_wings(spine.chains[drg::TORSO].joints.back());   // wings ride on the chest  
@@ -145,7 +146,7 @@ void renderGL(void)
   if (show_membrane)
   {
     glUniform1f(uSpecular, 0.0f);      // matte skin
-    membrane.update(spine, wing_rig);   // needs the world matrices from the line above
+    membrane.update(spine, wing_rig, leg_rig);   // needs the world matrices from the line above
     membrane.render();
   }
 }

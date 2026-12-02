@@ -7,6 +7,7 @@
 #include "glm/vec4.hpp"
 #include "spine.hpp"
 #include "wing.hpp"
+#include "leg.hpp"
 
 namespace drg
 {
@@ -19,14 +20,16 @@ namespace drg
     GLsizei count = 0;
     std::vector<glm::vec4> positions, colors, normals;
     std::vector<glm::vec2> texcoords;
-    glm::vec2 rest_uv[2][12];     // [wing][point]; point order S, W, K0-3, T0-3, H, C
+    glm::vec2 rest_uv[2][13];     // [wing][point]; order S, W, K0-3, T0-3, H, C, N
+    bool flip_tri[2][64];         // per triangle: swap winding so the rest-pose normal points up (64 = MAX_TRI)
     bool uv_ready = false;
 
   public:
-    static const int NUM_PTS = 12;
+    static const int NUM_PTS = 13;
+    static const int MAX_TRI = 64;                        // per wing
 
-    void init();                                          // after the attribute locations exist
-    void update(const Spine& spine, const WingRig& rig);  // after update_world(); first call must be at rest
+    void init();
+    void update(const Spine& spine, const WingRig& rig, const LegRig& legs);  // after update_world(); first call at rest
     void render();
   };
 }

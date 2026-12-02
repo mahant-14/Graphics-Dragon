@@ -28,6 +28,8 @@ in vec3 restN;
 uniform int uTriplanar;       // 1 = the skin: scales from the rest-pose position
 const float TRI_TILE = 8.0;   // world units per texture tile in the rest pose
 
+uniform float uTranslucency;  // > 0 on the wing membrane: warm light through the sheet
+
 // n perturbed by a height field whose screen-space change is (dhdx, dhdy), in world units
 vec3 bumped(vec3 n, vec3 P, float dhdx, float dhdy)
 {
@@ -138,6 +140,10 @@ void main ()
   }
 
   vec3 lit = albedo.rgb * light + uSpecular * spec * uKeyColor;
+
+  // n faces the viewer here, so a key light behind the sheet gives dot(n, Lk) < 0
+  lit += albedo.rgb * vec3(1.0, 0.55, 0.30) * uKeyColor * uTranslucency * max(-dot(n, Lk), 0.0);  
+  
   if (uTriplanar == 1)                           // cool rim glow, stronger on upward-facing edges
     lit += vec3(0.30, 0.42, 0.60) * 0.6 * pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 3.0)
          * (0.35 + 0.65 * (0.5 + 0.5 * n.y));

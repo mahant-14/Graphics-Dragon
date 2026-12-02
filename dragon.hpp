@@ -29,6 +29,7 @@ GLuint uUseTexture, uTexture;
 GLuint uBumpScale;                 // with the other uniform locations
 GLuint vBoneIdx, vBoneWgt, uSkinned;
 GLuint uTriplanar;
+GLuint uTranslucency;
 
 glm::mat4 view_matrix;
 glm::mat4 projection_matrix;
