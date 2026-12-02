@@ -24,6 +24,7 @@ extern bool follow_cam, cam_snap, idle_on;
 extern GLfloat c_yaw, c_pitch, c_dist, f_yaw, f_pitch, f_dist;
 extern int win_width, win_height;
 extern float dragon_pitch;
+extern float breath;
 
 namespace drg
 {
@@ -104,6 +105,9 @@ namespace drg
       for (HNode* n : joints) visit_joint(s, n);
 
       visit_camera(s);
+      float b = breath;                                 // keep this LAST: appended values keep old indices
+      s.num(b);
+      breath = glm::clamp(b, 0.0f, 1.0f);
     }
 
     struct Keyframe
@@ -384,6 +388,7 @@ namespace drg
 
         float v;
         while (ls >> v) k.values.push_back(v);
+        if (k.values.size() + 1 == fields) k.values.push_back(0.0f);   // saved before breath existed: no breath
         if (k.values.size() != fields)
           {
             std::cout << KEYFRAME_FILE << " line " << line_no << ": expected " << fields

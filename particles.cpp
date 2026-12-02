@@ -70,7 +70,7 @@ namespace drg
     rng = 12345u;
   }
 
-  void FireBreath::update(float dt, bool emitting, const glm::vec3& mouth, const glm::vec3& dir)
+  void FireBreath::update(float dt, float intensity, const glm::vec3& mouth, const glm::vec3& dir)
   {
     using namespace fire_params;
 
@@ -95,11 +95,12 @@ namespace drg
         ++i;
       }
 
-    if (!emitting) { carry = 0.0f; return; }
+    if (intensity < 0.01f) { carry = 0.0f; return; }
 
-    carry += EMIT_RATE * dt;
+    carry += EMIT_RATE * intensity * dt;
     const int n = (int)carry;
     carry -= (float)n;
+    const float speed = SPEED * glm::mix(0.6f, 1.0f, intensity);
 
     // two axes perpendicular to the jet
     glm::vec3 a = glm::cross(dir, std::fabs(dir.y) < 0.9f ? glm::vec3(0, 1, 0) : glm::vec3(1, 0, 0));
@@ -114,7 +115,7 @@ namespace drg
         glm::vec3 d = glm::normalize(dir + tanf(ang) * (cosf(phi) * a + sinf(phi) * b));
 
         Particle p;
-        p.vel = d * (SPEED * (0.8f + 0.4f * rnd())) + inherit;
+        p.vel = d * (speed * (0.8f + 0.4f * rnd())) + inherit;
         float since = (1.0f - frac) * dt;                         // time since birth, inside this frame
         p.pos = glm::mix(prev, mouth, frac) + p.vel * since;
         p.age = since;

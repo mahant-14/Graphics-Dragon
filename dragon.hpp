@@ -92,7 +92,9 @@ bool idle_on = false;                    // T toggles the idle spine wave
 float anim_time = 0.0f;                 // seconds; the single animation clock
 
 drg::FireBreath fire;
-bool breathing = false;                 // Q held = fire
+float breath = 0.0f;                    // 0..1: how hard the dragon breathes (keyframed; Q ramps it in free mode)
+const float BREATH_ATTACK = 6.0f, BREATH_RELEASE = 3.0f;   // per second, free mode
+const float JAW_OPEN_BREATH = 28.0f;    // degrees of jaw opening at full breath (the jaw limit is 40)
 const glm::vec3 LIP_UPPER(0.0f, -0.41f, 8.4f);    // head frame: underside of the snout at the tip
 const glm::vec3 JAW_TIP(0.0f, 0.08f, 6.5f);       // jaw frame (origin at the hinge): top of the lower jaw at its tip
 

@@ -149,6 +149,13 @@ void renderGL(void)
       else    phase = drg::free_flap_phase(anim_time);
       drg::apply_flap(wing_rig, phase, amp, kf);       // additive on top of keyed poses
     }
+
+  // the jaw opens with the breath for this frame only (restored at the end), so keyed or hand-set jaw angles are not disturbed
+  drg::HNode* jaw = spine.jaw;
+  const float jaw_base = jaw->get_rx();
+  jaw->set_rotation(std::max(jaw_base, JAW_OPEN_BREATH * glm::clamp(2.0f * breath, 0.0f, 1.0f)),
+                    jaw->get_ry(), jaw->get_rz());  
+
   spine.root->update_world(dragon_world);
   {
     const glm::mat4& H = spine.chains[drg::HEAD].joints[0]->get_world_matrix();
@@ -157,7 +164,8 @@ void renderGL(void)
     glm::vec3 lower = glm::vec3(J * glm::vec4(JAW_TIP, 1.0f));
     glm::vec3 jet = glm::normalize(glm::vec3(H * glm::vec4(0.0f, -0.05f, 1.0f, 0.0f)));
     glm::vec3 mouth = 0.5f * (upper + lower) + jet * 1.0f;    // middle of the gap, 1 unit out so it starts at the lips
-    fire.update(frame_dt, breathing, mouth, jet);
+    float intensity = glm::clamp((breath - 0.2f) / 0.8f, 0.0f, 1.0f);
+    fire.update(frame_dt, intensity, mouth, jet);
   }
   if (show_cones) spine.root->render_tree();
   if (show_skin)
@@ -175,6 +183,7 @@ void renderGL(void)
     membrane.render();
   }
   fire.render(view_matrix, projection_matrix);
+  jaw->set_rotation(jaw_base, jaw->get_ry(), jaw->get_rz());      // undo the breath opening
 }
 
 int main(int argc, char** argv)
@@ -238,7 +247,13 @@ int main(int argc, char** argv)
       bool active = drg::keyframe_active();
       if (active && !was_active) fire.clear();          // a fresh start when an animation begins
       was_active = active;
-      breathing = !active && glfwGetKey(window, GLFW_KEY_Q) == GLFW_PRESS;
+      if (!active)
+        {
+          float target = (glfwGetKey(window, GLFW_KEY_Q) == GLFW_PRESS) ? 1.0f : 0.0f;
+          float rate = (target > breath) ? BREATH_ATTACK : BREATH_RELEASE;
+          float step = rate * frame_dt;
+          breath = (breath < target) ? std::min(breath + step, target) : std::max(breath - step, target);
+        }
       renderGL();
       drg::keyframe_after_render();                                   // before the swap: reads the back buffer
       glfwSwapBuffers(window);

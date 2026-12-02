@@ -32,8 +32,9 @@ namespace drg
   public:
     void init();                             // after the GL context exists
     void clear();                            // remove all particles and restart the random sequence
-    //! dt seconds; emitting = breathing now; mouth / dir = emitter position and unit direction in world space
-    void update(float dt, bool emitting, const glm::vec3& mouth, const glm::vec3& dir);
+    //! dt seconds; intensity 0..1 scales the emission rate and speed (0 = no emission);
+    //! mouth / dir = emitter position and unit direction in world space
+    void update(float dt, float intensity, const glm::vec3& mouth, const glm::vec3& dir);
     void render(const glm::mat4& view, const glm::mat4& proj);
   };
 }
