@@ -51,6 +51,7 @@ drg::Spine spine;
 drg::WingRig wing_rig;
 drg::Membrane membrane;
 bool show_membrane = true;
+bool flap_on = false;                   // V toggles the procedural wing flap
 drg::LegRig leg_rig;
 
 const float GROUND_Y = -18.0f;       // height of the feet; tune against the legs

@@ -1,5 +1,6 @@
 #include "anim.hpp"
 #include <cmath>
+#include <algorithm>
 
 namespace drg
 {
@@ -20,6 +21,15 @@ namespace drg
 
     // chest: slow breathing nod (sin with no phase offset: zero at t = 0, see note on the membrane)
     const float CHEST_PITCH_AMP = 1.5f, CHEST_SPEED = 1.8f;
+
+    const float FLAP_HZ = 0.8f;
+    const float SHOULDER_A = 30.0f;
+    const float ELBOW_A = 12.0f,  ELBOW_LAG = 0.6f;
+    const float WRIST_A = 18.0f,  WRIST_LAG = 1.2f;
+    const float FING_A_A = 15.0f, FING_A_LAG = 1.6f;
+    const float FING_B_A = 20.0f, FING_B_LAG = 2.0f;
+    const float FING_STAGGER = 0.1f;                   // extra lag per finger: the fan ripples
+    const float ELBOW_FOLD = 30.0f, FOLD_LAG = 0.3f;   // degrees of sweep-back on the upstroke
   }
 
   void apply_idle(Spine& spine, float t)
@@ -46,5 +56,41 @@ namespace drg
 
     Chain& torso = spine.chains[TORSO];
     torso.set_pitch((int)torso.joints.size() - 1, CHEST_PITCH_AMP * sinf(CHEST_SPEED * t));
+  }
+
+  namespace
+  {
+    // add dp / dy to joint i of a chain (chain-space pitch and yaw); absolute from rest when additive is false
+    void flap_joint(Chain& c, int i, float dp, float dy, bool additive)
+    {
+      HNode* n = c.joints[i];
+      float p = additive ? n->get_rx() * c.dir : 0.0f;
+      float y = additive ? n->get_ry() * c.dir * c.yaw_flip : 0.0f;
+      c.set_pitch(i, p + dp);
+      c.set_yaw(i, y + dy);
+    }
+  }
+
+  void apply_flap(WingRig& rig, float t, bool additive)
+  {
+    using namespace anim_params;
+    const float w = 6.2831853f * FLAP_HZ * t;          // omega * t
+
+    for (int s = 0; s < 2; ++s)
+      {
+        Wing& wing = rig.wings[s];
+
+        flap_joint(wing.arm, 0, SHOULDER_A * sinf(w), 0.0f, additive);
+        flap_joint(wing.arm, 1, ELBOW_A * sinf(w - ELBOW_LAG),
+                   ELBOW_FOLD * std::max(0.0f, -cosf(w - FOLD_LAG)), additive);
+        flap_joint(wing.arm, 2, WRIST_A * sinf(w - WRIST_LAG), 0.0f, additive);
+
+        for (int f = 0; f < NUM_FINGERS; ++f)
+          {
+            float stagger = FING_STAGGER * f;
+            flap_joint(wing.fingers[f], 0, FING_A_A * sinf(w - FING_A_LAG - stagger), 0.0f, additive);
+            flap_joint(wing.fingers[f], 1, FING_B_A * sinf(w - FING_B_LAG - stagger), 0.0f, additive);
+          }
+      }
   }
 }

@@ -20,6 +20,8 @@ namespace drg
 
   void keyframe_toggle_smooth();                      // Catmull-Rom <-> linear interpolation
   void keyframe_toggle_auto_flight();                 // heading and bank from the path <-> keyed heading
+
+  float keyframe_seconds();                           // time since the first keyframe, from the frame being shown (the flap clock)
 }
 
 #endif

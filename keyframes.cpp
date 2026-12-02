@@ -257,9 +257,12 @@ namespace drg
       dragon_roll = bank_roll(f, keyed);
     }
 
+    float cur_frame = 0.0f;                            // frame number most recently applied by apply_at
+
     // pose at a (fractional) frame number: linear blend of the two surrounding keyframes
     void apply_at(float f)
     {
+      cur_frame = f;
       size_t i = segment_of(f);
 
       const Keyframe& a = keyframes[i];
@@ -482,5 +485,11 @@ namespace drg
     auto_flight = !auto_flight;
     if (!auto_flight) dragon_roll = 0.0f;
     std::cout << "Auto flight (heading + bank from the path): " << (auto_flight ? "ON" : "OFF") << std::endl;
+  }
+
+  float keyframe_seconds()
+  {
+    if (keyframes.empty()) return 0.0f;
+    return (cur_frame - (float)keyframes.front().time) / (float)KEYFRAME_FPS;
   }
 }

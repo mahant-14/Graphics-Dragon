@@ -22,6 +22,7 @@ extern float dragon_heading;
 extern bool fill_on;
 extern bool bump_on;
 extern bool show_skin, show_cones;
+extern bool flap_on;
 
 namespace drg
 {
@@ -80,6 +81,7 @@ namespace drg
     if (key == GLFW_KEY_G && action == GLFW_PRESS) { show_skin = !show_skin; return; }
     if (key == GLFW_KEY_H && action == GLFW_PRESS) { show_cones = !show_cones; return; }    
     if (key == GLFW_KEY_T && action == GLFW_PRESS) { idle_on = !idle_on; return; }
+    if (key == GLFW_KEY_V && action == GLFW_PRESS) { flap_on = !flap_on; return; }  
 
     if (key == GLFW_KEY_S && action == GLFW_PRESS) { keyframe_save();         return; }
     if (key == GLFW_KEY_L && action == GLFW_PRESS) { keyframe_load();         return; }

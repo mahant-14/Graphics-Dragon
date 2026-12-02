@@ -139,6 +139,11 @@ void renderGL(void)
                          * glm::rotate(glm::mat4(1.0f), glm::radians(dragon_roll),    glm::vec3(0.0f, 0.0f, 1.0f));
 
   if (idle_on && !drg::keyframe_active()) drg::apply_idle(spine, anim_time);
+  if (flap_on)
+    {
+      bool kf = drg::keyframe_active();
+      drg::apply_flap(wing_rig, kf ? drg::keyframe_seconds() : anim_time, kf);   // additive on top of keyed poses
+    }
   spine.root->update_world(dragon_world);
   if (show_cones) spine.root->render_tree();
   if (show_skin)
@@ -211,7 +216,7 @@ int main(int argc, char** argv)
       frame_dt = drg::keyframe_recording() ? 1.0f / drg::KEYFRAME_FPS
                                            : std::min((float)(now - last_time), 0.1f);
       last_time = now;
-      if (idle_on) anim_time += frame_dt;
+      if (idle_on || flap_on) anim_time += frame_dt;
 
       if (!drg::keyframe_active()) update_motion(window, frame_dt);   // held keys must not move the dragon during playback
       renderGL();
