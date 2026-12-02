@@ -5,6 +5,7 @@
 #include "gl_framework.hpp"
 #include "glm/vec3.hpp"
 #include "glm/mat4x4.hpp"
+#include <glm/vec4.hpp>
 
 namespace drg
 {
@@ -27,6 +28,12 @@ namespace drg
     bool have_last = false;
     unsigned rng = 12345u;
 
+    GLuint smoke_program = 0;
+    GLint s_viewproj = -1, s_right = -1, s_up = -1, s_light = -1;
+    std::vector<Particle> smoke;             // dying flame particles leave these behind
+
+    void draw(const std::vector<Particle>& list, float grow);   // upload as instances and draw
+
     float rnd();                             // uniform in [0, 1)
 
   public:
@@ -35,7 +42,7 @@ namespace drg
     //! dt seconds; intensity 0..1 scales the emission rate and speed (0 = no emission);
     //! mouth / dir = emitter position and unit direction in world space
     void update(float dt, float intensity, const glm::vec3& mouth, const glm::vec3& dir);
-    void render(const glm::mat4& view, const glm::mat4& proj);
+    void render(const glm::mat4& view, const glm::mat4& proj, const glm::vec3& light);
   };
 }
 

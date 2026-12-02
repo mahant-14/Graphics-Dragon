@@ -205,7 +205,7 @@ void renderGL(void)
     }
 
   // ---- fire: additive billboards, drawn last so the opaque scene is already in the depth buffer ----
-  fire.render(view_matrix, projection_matrix);
+  fire.render(view_matrix, projection_matrix, sky_ambient + 0.5f * key_color);  
 
   jaw->set_rotation(jaw_base, jaw->get_ry(), jaw->get_rz());      // undo the breath opening
 }
