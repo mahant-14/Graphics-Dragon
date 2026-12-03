@@ -29,7 +29,8 @@ namespace drg
     static const int MAX_TRI = 64;                        // per wing
 
     void init();
-    void update(const Spine& spine, const WingRig& rig, const LegRig& legs);  // after update_world(); first call at rest
+    void update(const Spine& spine, const WingRig& rig, const LegRig& legs,
+                const glm::vec4& skin_a, const glm::vec4& skin_b);
     void render();
   };
 }

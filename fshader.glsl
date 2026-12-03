@@ -40,6 +40,10 @@ uniform vec3 uPale;
 uniform vec3 uRim;
 const float STOP_A[5] = float[5](-50.0, -15.0, 5.0, 30.0, 60.0);
 
+uniform vec3 uBone;        // keratin colour: horns, toes, spikes (alpha 0.5)
+uniform vec3 uTint;        // multiplies the albedo: the ground's palette colour while it draws, 1 otherwise
+uniform float uEyeBlue;    // 0..1: swap red and blue of the albedo (eyes only)
+
 vec3 palette_color(float a, float belly)
 {
   vec3 c = uBodyStop[0];
@@ -152,13 +156,20 @@ void main ()
   float spec = (dot(n, Lk) > 0.0) ? pow(max(dot(n, H), 0.0), SHININESS) : 0.0;
 
   vec4 albedo = color;
-  if (color.a < 0.5)                  // alpha 0 marks a palette-painted vertex (Skin::init)
+  if (color.a < 0.75)                 // colour class marker, set in Skin::init: 0 body palette, 0.5 keratin, 1 own colour
   {
-    float pb = smoothstep(0.15, 0.75, -normalize(restN).y);   // belly amount, as paint_body computed it
-    albedo = vec4(palette_color(restP.z, pb), 1.0);
+    if (color.a < 0.25)
+    {
+      float pb = smoothstep(0.15, 0.75, -normalize(restN).y) * smoothstep(0.7, 1.0, strength);
+      albedo = vec4(palette_color(restP.z, pb), 1.0);
+    }
+    else albedo = vec4(uBone, 1.0);
   }
 
   if (uUseTexture == 1) albedo.rgb *= texture(uTexture, tex).rgb;
+  albedo.rgb = mix(albedo.rgb, albedo.bgr, uEyeBlue);
+  albedo.rgb *= uTint;
+  
   if (uTriplanar == 1)
   {
     albedo.rgb *= mix(vec3(1.0), tri.rgb, strength * (1.0 - 0.7 * belly));   // plates replace most of the scale tint

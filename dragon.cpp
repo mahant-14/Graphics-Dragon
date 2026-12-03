@@ -61,14 +61,17 @@ void initBuffersGL(void)
   uPale = glGetUniformLocation(shaderProgram, "uPale");
   uRim = glGetUniformLocation(shaderProgram, "uRim");  
 
+  uBone = glGetUniformLocation(shaderProgram, "uBone");
+  uTint = glGetUniformLocation(shaderProgram, "uTint");
+  uEyeBlue = glGetUniformLocation(shaderProgram, "uEyeBlue");
+
   spine = drg::build_spine();
   wing_rig = drg::build_wings(spine.chains[drg::TORSO].joints.back());   // wings ride on the chest  
   membrane.init();
   leg_rig = drg::build_legs(spine.root);     // legs hang off the pelvis
 
   drg::Mesh floor_mesh;
-  drg::generate_grid(800.0f, 40, glm::vec4(0.30f, 0.45f, 0.28f, 1.0f),
-                                 glm::vec4(0.25f, 0.38f, 0.23f, 1.0f), floor_mesh);
+  drg::generate_grid(800.0f, 40, glm::vec4(1.0f), glm::vec4(0.83f, 0.83f, 0.83f, 1.0f), floor_mesh);
   ground = new drg::HNode(NULL, "ground", floor_mesh, 0.0f, GROUND_Y, 0.0f);  
 
   spine.root->update_world(glm::mat4(1.0f));   // rest pose: Skin::init captures the inverse bind matrices
@@ -110,6 +113,11 @@ void update_palette(float dt)
     palette.stop[i] = glm::mix(PALETTE_EMBER.stop[i], PALETTE_AZURE.stop[i], palette_blend);
   palette.pale = glm::mix(PALETTE_EMBER.pale, PALETTE_AZURE.pale, palette_blend);
   palette.rim  = glm::mix(PALETTE_EMBER.rim,  PALETTE_AZURE.rim,  palette_blend);
+  palette.membrane_a = glm::mix(PALETTE_EMBER.membrane_a, PALETTE_AZURE.membrane_a, palette_blend);
+  palette.membrane_b = glm::mix(PALETTE_EMBER.membrane_b, PALETTE_AZURE.membrane_b, palette_blend);
+  palette.bone       = glm::mix(PALETTE_EMBER.bone,       PALETTE_AZURE.bone,       palette_blend);
+  palette.ground     = glm::mix(PALETTE_EMBER.ground,     PALETTE_AZURE.ground,     palette_blend);
+  palette.eye_blue   = glm::mix(PALETTE_EMBER.eye_blue,   PALETTE_AZURE.eye_blue,   palette_blend);
 }
 
 void renderGL(void)
@@ -129,6 +137,9 @@ void renderGL(void)
   glUniform3fv(uBodyStop, 5, glm::value_ptr(palette.stop[0]));   // vec3s are tightly packed: 5 stops = 15 floats
   glUniform3fv(uPale, 1, glm::value_ptr(palette.pale));
   glUniform3fv(uRim, 1, glm::value_ptr(palette.rim));
+  glUniform3fv(uBone, 1, glm::value_ptr(palette.bone));
+  glUniform3f(uTint, 1.0f, 1.0f, 1.0f);                           // must be set every frame: an unset vec3 reads as 0
+  glUniform1f(uEyeBlue, 0.0f);
   glPolygonMode(GL_FRONT_AND_BACK, wireframe ? GL_LINE : GL_FILL);
 
   // ---- camera ----
@@ -214,7 +225,9 @@ void renderGL(void)
 
   glUniform1f(uSpecular, 0.0f);        // matte ground
   ground->update_world(glm::translate(glm::mat4(1.0f), snap));
+  glUniform3fv(uTint, 1, glm::value_ptr(palette.ground));
   ground->render_tree();
+  glUniform3f(uTint, 1.0f, 1.0f, 1.0f);
 
   // ---- dragon ----
   glUniform1f(uSpecular, 0.3f);        // slightly glossy scales
@@ -223,15 +236,15 @@ void renderGL(void)
   if (show_skin)
     {
       skin.render();
-      glUniform1f(uSpecular, 0.8f);                 // wet eyes (skin.render left uSkinned at 0)
+      glUniform1f(uEyeBlue, palette.eye_blue);
       for (int s = 0; s < 2; ++s) spine.eyes[s]->render();
-      glUniform1f(uSpecular, 0.3f);
+      glUniform1f(uEyeBlue, 0.0f);
     }
 
   if (show_membrane)
     {
       glUniform1f(uSpecular, 0.0f);      // matte skin
-      membrane.update(spine, wing_rig, leg_rig);   // needs the world matrices from update_world above
+      membrane.update(spine, wing_rig, leg_rig, glm::vec4(palette.membrane_a, 1.0f), glm::vec4(palette.membrane_b, 1.0f));
       membrane.render();
     }
 

@@ -11,8 +11,6 @@ namespace drg
   namespace membrane_params
   {
     const int MAX_VERTS = 2 * Membrane::MAX_TRI * 3;
-    const glm::vec4 SKIN_A(0.75f, 0.45f, 0.80f, 1.0f);
-    const glm::vec4 SKIN_B(0.62f, 0.35f, 0.70f, 1.0f);
     const glm::vec3 BODY_CHEST(3.6f, 2.0f, 6.0f);   // chest frame, x mirrored per side
     const glm::vec3 BODY_FRONT(2.4f, 2.2f, 11.0f);  // chest frame: front panel anchor near the neck base, x mirrored
     const glm::vec3 HIND_ON_THIGH(2.0f, 3.0f, 3.4f);// hip frame: top of the thigh, x (outward) mirrored per side
@@ -71,9 +69,11 @@ namespace drg
     glVertexAttribPointer(texCoord, 2, GL_FLOAT, GL_FALSE, 0, BUFFER_OFFSET(3 * pos_size));
   }
 
-  void Membrane::update(const Spine& spine, const WingRig& rig, const LegRig& legs)
+  void Membrane::update(const Spine& spine, const WingRig& rig, const LegRig& legs,
+                const glm::vec4& skin_a, const glm::vec4& skin_b)
   {
     using namespace membrane_params;
+    const glm::vec4 &SKIN_A = skin_a, &SKIN_B = skin_b;     // the palette's wing colours (the old constants)
     positions.clear();
     colors.clear();
     normals.clear();

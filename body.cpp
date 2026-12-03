@@ -506,7 +506,6 @@ namespace drg
     mesh.append(build_jaw_mesh(cell));
     paint_body(mesh, 0.0f, 1.0f);                                  // pelvis frame: z is the body coordinate
     const std::size_t jaw_end = mesh.size();
-    for (std::size_t v = 0; v < jaw_end; ++v) mesh.colors[v].a = 0.0f;   // palette-painted: the fragment shader recomputes the colour
     mesh.append(build_horn_mesh());                                // appended AFTER painting so these keep their colour
     const std::size_t horn_end = mesh.size();
     mesh.append(build_toe_mesh());
@@ -516,6 +515,10 @@ namespace drg
     const std::size_t spike_end = mesh.size();
     std::vector<int> wing_bone;
     mesh.append(build_wing_mesh(wings, wing_bone));
+    
+    // colour classes read by fshader: alpha 0 = body palette, 0.5 = keratin palette, 1 = own colour
+    for (std::size_t v = 0; v < mesh.size(); ++v)
+      mesh.colors[v].a = (v < jaw_end || v >= spike_end) ? 0.0f : 0.5f;   // body, jaw, wing bones : horns, toes, spikes
 
     // weight bones: the spine bones plus both legs; node_of maps each to its node index
     std::vector<Bone> wbones = bones;
