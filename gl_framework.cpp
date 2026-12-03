@@ -24,6 +24,7 @@ extern bool bump_on;
 extern bool show_skin, show_cones;
 extern bool flap_on;
 extern float mood_target;
+extern float palette_target;
 
 namespace drg
 {
@@ -117,7 +118,9 @@ namespace drg
         return;
       }
     if (key == GLFW_KEY_D && action == GLFW_PRESS) { mood_target = (mood_target < 0.5f) ? 1.0f : 0.0f; return; }
-      
+    if (key == GLFW_KEY_A && action == GLFW_PRESS) { palette_target = (palette_target < 0.5f) ? 1.0f : 0.0f;
+                                                      std::cout << "Palette: " << (palette_target < 0.5f ? "ember" : "azure") << std::endl; return; }
+
     drg::Scope scope = (mods & GLFW_MOD_CONTROL) ? drg::WHOLE_SPINE
                      : (mods & GLFW_MOD_SHIFT)   ? drg::WHOLE_CHAIN
                                                  : drg::ONE_JOINT;

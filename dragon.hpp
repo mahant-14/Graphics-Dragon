@@ -32,6 +32,7 @@ GLuint vBoneIdx, vBoneWgt, uSkinned;
 GLuint uTriplanar;
 GLuint uTranslucency;
 GLuint uFirePos, uFireColor, uFireRange;
+GLuint uBodyStop, uPale, uRim;
 
 glm::mat4 view_matrix;
 glm::mat4 projection_matrix;
@@ -97,6 +98,19 @@ const Mood MOOD_DUSK = { glm::vec3(0.35f, 0.33f, 0.40f), glm::vec3(0.14f, 0.15f,
 float mood = 0.0f;                      // 0 = day, 1 = dusk (current blend)
 float mood_target = 0.0f;
 const float MOOD_RATE = 1.0f;           // blend units per second: a full fade takes 1 s
+
+// body palettes: 5 gradient stops (tail tip .. head; positions are fixed in fshader.glsl), belly colour, rim light colour
+struct Palette { glm::vec3 stop[5], pale, rim; };
+const Palette PALETTE_EMBER = { { glm::vec3(0.55f, 0.20f, 0.06f), glm::vec3(0.40f, 0.12f, 0.06f), glm::vec3(0.28f, 0.07f, 0.05f),
+                                  glm::vec3(0.30f, 0.08f, 0.06f), glm::vec3(0.42f, 0.13f, 0.07f) },
+                                glm::vec3(0.85f, 0.42f, 0.14f), glm::vec3(0.90f, 0.40f, 0.12f) };
+const Palette PALETTE_AZURE = { { glm::vec3(0.12f, 0.50f, 0.68f), glm::vec3(0.08f, 0.34f, 0.58f), glm::vec3(0.05f, 0.18f, 0.42f),
+                                  glm::vec3(0.04f, 0.12f, 0.36f), glm::vec3(0.10f, 0.30f, 0.55f) },
+                                glm::vec3(0.70f, 0.88f, 0.92f), glm::vec3(0.35f, 0.65f, 0.95f) };
+Palette palette = PALETTE_EMBER;        // current blend (rebuilt every frame by update_palette)
+float palette_blend = 0.0f;             // 0 = ember, 1 = azure
+float palette_target = 0.0f;            // A toggles
+const float PALETTE_RATE = 1.0f;        // blend units per second
 
 bool fill_on = true;
 

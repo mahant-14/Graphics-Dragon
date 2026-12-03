@@ -34,6 +34,20 @@ uniform vec3 uFirePos;        // world-space position of the flame light
 uniform vec3 uFireColor;      // colour * strength (zero = off)
 uniform float uFireRange;
 
+// body palette (set from C++, see Palette in dragon.hpp): stop colours at the body coordinates below
+uniform vec3 uBodyStop[5];
+uniform vec3 uPale;
+uniform vec3 uRim;
+const float STOP_A[5] = float[5](-50.0, -15.0, 5.0, 30.0, 60.0);
+
+vec3 palette_color(float a, float belly)
+{
+  vec3 c = uBodyStop[0];
+  for (int i = 0; i < 4; ++i)
+    c = mix(c, uBodyStop[i + 1], smoothstep(STOP_A[i], STOP_A[i + 1], a));
+  return mix(c, uPale, 0.75 * belly);
+}
+
 // n perturbed by a height field whose screen-space change is (dhdx, dhdy), in world units
 vec3 bumped(vec3 n, vec3 P, float dhdx, float dhdy)
 {
@@ -138,6 +152,12 @@ void main ()
   float spec = (dot(n, Lk) > 0.0) ? pow(max(dot(n, H), 0.0), SHININESS) : 0.0;
 
   vec4 albedo = color;
+  if (color.a < 0.5)                  // alpha 0 marks a palette-painted vertex (Skin::init)
+  {
+    float pb = smoothstep(0.15, 0.75, -normalize(restN).y);   // belly amount, as paint_body computed it
+    albedo = vec4(palette_color(restP.z, pb), 1.0);
+  }
+
   if (uUseTexture == 1) albedo.rgb *= texture(uTexture, tex).rgb;
   if (uTriplanar == 1)
   {
@@ -154,7 +174,7 @@ void main ()
   lit += albedo.rgb * vec3(1.0, 0.55, 0.30) * uKeyColor * uTranslucency * max(-dot(n, Lk), 0.0);  
   
   if (uTriplanar == 1)                           // cool rim glow, stronger on upward-facing edges
-    lit += vec3(0.30, 0.42, 0.60) * 0.6 * pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 3.0)
+    lit += uRim * 0.6 * pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 3.0)
          * (0.35 + 0.65 * (0.5 + 0.5 * n.y));
   float f = clamp((FOG_END - depth) / (FOG_END - FOG_START), 0.0, 1.0);
   frag_color = vec4(mix(uFogColor, lit, f), albedo.a);

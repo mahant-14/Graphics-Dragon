@@ -506,6 +506,7 @@ namespace drg
     mesh.append(build_jaw_mesh(cell));
     paint_body(mesh, 0.0f, 1.0f);                                  // pelvis frame: z is the body coordinate
     const std::size_t jaw_end = mesh.size();
+    for (std::size_t v = 0; v < jaw_end; ++v) mesh.colors[v].a = 0.0f;   // palette-painted: the fragment shader recomputes the colour
     mesh.append(build_horn_mesh());                                // appended AFTER painting so these keep their colour
     const std::size_t horn_end = mesh.size();
     mesh.append(build_toe_mesh());

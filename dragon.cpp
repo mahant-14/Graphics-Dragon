@@ -57,6 +57,10 @@ void initBuffersGL(void)
   uFireColor = glGetUniformLocation(shaderProgram, "uFireColor");
   uFireRange = glGetUniformLocation(shaderProgram, "uFireRange");
 
+  uBodyStop = glGetUniformLocation(shaderProgram, "uBodyStop");
+  uPale = glGetUniformLocation(shaderProgram, "uPale");
+  uRim = glGetUniformLocation(shaderProgram, "uRim");  
+
   spine = drg::build_spine();
   wing_rig = drg::build_wings(spine.chains[drg::TORSO].joints.back());   // wings ride on the chest  
   membrane.init();
@@ -96,6 +100,18 @@ void update_mood(float dt)
   SKY_COLOR      = glm::mix(MOOD_DAY.sky,        MOOD_DUSK.sky,        mood);
 }
 
+void update_palette(float dt)
+{
+  float step = PALETTE_RATE * dt;
+  if (palette_blend < palette_target)      palette_blend = std::min(palette_blend + step, palette_target);
+  else if (palette_blend > palette_target) palette_blend = std::max(palette_blend - step, palette_target);
+
+  for (int i = 0; i < 5; ++i)
+    palette.stop[i] = glm::mix(PALETTE_EMBER.stop[i], PALETTE_AZURE.stop[i], palette_blend);
+  palette.pale = glm::mix(PALETTE_EMBER.pale, PALETTE_AZURE.pale, palette_blend);
+  palette.rim  = glm::mix(PALETTE_EMBER.rim,  PALETTE_AZURE.rim,  palette_blend);
+}
+
 void renderGL(void)
 {
   drg::keyframe_update(glfwGetTime());     // playback / recording writes the pose, camera and position first
@@ -110,6 +126,9 @@ void renderGL(void)
   glUniform3fv(uFillColor, 1, glm::value_ptr(fc));
   glUniform3fv(uSkyAmbient, 1, glm::value_ptr(sky_ambient));
   glUniform3fv(uGroundAmbient, 1, glm::value_ptr(ground_ambient));
+  glUniform3fv(uBodyStop, 5, glm::value_ptr(palette.stop[0]));   // vec3s are tightly packed: 5 stops = 15 floats
+  glUniform3fv(uPale, 1, glm::value_ptr(palette.pale));
+  glUniform3fv(uRim, 1, glm::value_ptr(palette.rim));
   glPolygonMode(GL_FRONT_AND_BACK, wireframe ? GL_LINE : GL_FILL);
 
   // ---- camera ----
@@ -276,6 +295,7 @@ int main(int argc, char** argv)
       frame_dt = drg::keyframe_recording() ? 1.0f / drg::KEYFRAME_FPS
                                            : std::min((float)(now - last_time), 0.1f);
       update_mood(frame_dt);
+      update_palette(frame_dt);
       last_time = now;
       if (idle_on || flap_on) anim_time += frame_dt;
 
