@@ -27,6 +27,7 @@ in vec3 restP;
 in vec3 restN;
 uniform int uTriplanar;       // 1 = the skin: scales from the rest-pose position
 const float TRI_TILE = 8.0;   // world units per texture tile in the rest pose
+const float HEAD_Z = 49.0;    // rest-pose z of the neck tip = 2 TORSO_LEN + NECK_COUNT NECK_LEN (spine_params)
 
 uniform float uTranslucency;  // > 0 on the wing membrane: warm light through the sheet
 
@@ -122,6 +123,32 @@ void main ()
   vec4 tri = vec4(1.0);
   float strength = tex.x;                        // 1 on the body, less on horns and spikes
   float belly = 0.0, plate = 1.0;
+
+  // mouth lining and nostrils: decals in rest-pose coordinates, palette-class skin only (body and jaw)
+  float mouth = 0.0, nostril = 0.0, nring = 0.0, hz = 0.0;
+  if (uTriplanar == 1 && color.a < 0.25)
+  {
+    vec3 rn = normalize(restN);
+    float ax = abs(restP.x);
+    hz = restP.z - HEAD_Z;
+
+    float roof = smoothstep(3.2, 3.8, hz) * (1.0 - smoothstep(8.2, 8.7, hz))
+               * smoothstep(0.2, 0.6, -rn.y) * smoothstep(-1.0, -0.8, restP.y);
+    float jawtop = smoothstep(0.7, 1.3, hz) * (1.0 - smoothstep(7.0, 7.6, hz))
+                 * smoothstep(0.2, 0.6, rn.y) * (1.0 - smoothstep(-0.25, 0.0, restP.y));
+    mouth = max(roof, jawtop) * (1.0 - smoothstep(0.7, 1.1, ax));
+
+    vec2 d = vec2(ax - 0.40, hz - 7.7);
+    vec2 dr = vec2(0.94 * d.x + 0.34 * d.y, -0.34 * d.x + 0.94 * d.y);    // slit tilted about 20 degrees
+    vec2 qn = dr / vec2(0.14, 0.27);
+    float e = dot(qn, qn);
+    float up = smoothstep(0.4, 0.7, rn.y);
+    nostril = (1.0 - smoothstep(0.55, 1.0, e)) * up;
+    nring   = smoothstep(0.5, 1.0, e) * (1.0 - smoothstep(1.4, 2.4, e)) * up;
+
+    strength *= 1.0 - max(mouth, nostril);               // no scale tint, bump or cavity on the lining
+  }
+
   if (uTriplanar == 1)
   {
     vec3 w = pow(abs(normalize(restN)), vec3(8.0));
@@ -188,7 +215,17 @@ void main ()
     albedo.rgb *= 0.92 + 0.08 * sin(0.31 * restP.x + 0.17 * restP.y) * sin(0.23 * restP.z + 0.4 * restP.y);
   }
 
+  if (uTriplanar == 1 && color.a < 0.25)
+  {
+    vec3 mouth_col = mix(vec3(0.07, 0.01, 0.02), vec3(0.40, 0.10, 0.12), smoothstep(2.0, 8.0, hz));
+    albedo.rgb *= mix(1.0, 0.6, nring);
+    albedo.rgb = mix(albedo.rgb, mouth_col, mouth);
+    albedo.rgb = mix(albedo.rgb, vec3(0.02, 0.01, 0.01), nostril);
+  }
+
   vec3 lit = albedo.rgb * light + uSpecular * spec * uKeyColor * aod;
+
+  lit += mouth * uFireColor * 0.12;                      // the lining glows a little while breathing fire
 
   // n faces the viewer here, so a key light behind the sheet gives dot(n, Lk) < 0
   lit += albedo.rgb * vec3(1.0, 0.55, 0.30) * uKeyColor * uTranslucency * max(-dot(n, Lk), 0.0);  
