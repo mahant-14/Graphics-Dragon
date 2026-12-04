@@ -497,6 +497,50 @@ namespace drg
     return all;
   }
 
+  Mesh build_teeth_mesh(std::vector<int>& bone_of, float h)
+  {
+    const std::vector<Bone> bones = rest_bones();
+    const float z0 = head_z();
+    const int HEAD = (int)bones.size() - 1, JAW = (int)bones.size();
+    const glm::vec4 ivory(0.93f, 0.90f, 0.80f, 1.0f);
+
+    Mesh all;
+    bone_of.clear();
+    auto add = [&](int bi, const glm::vec3& base, const glm::vec3& dir, float L, float rb)
+    {
+      glm::vec3 tip = base + L * glm::normalize(dir);
+      Bone t{base, tip, rb, 0.05f, 1.0f, 1.0f, 0.05f};
+      float pad = rb + 0.2f;
+      Mesh one = extract_mesh([&](const glm::vec3& p) { return bone_dist(p, t); },
+                              glm::min(base, tip) - glm::vec3(pad), glm::max(base, tip) + glm::vec3(pad), h);
+      for (std::size_t i = 0; i < one.size(); ++i) one.colors[i] = ivory;
+      all.append(one);
+      bone_of.insert(bone_of.end(), one.size(), bi);
+    };
+
+    const float zu[5] = { 4.0f, 5.0f, 6.0f, 7.0f, 8.0f }, Lu[5] = { 0.5f, 0.7f, 1.0f, 0.7f, 0.45f };
+    const float zl[3] = { 4.5f, 5.5f, 6.5f },             Ll[3] = { 0.45f, 0.6f, 0.45f };
+
+    for (int side = -1; side <= 1; side += 2)
+      {
+        for (int i = 0; i < 5; ++i)                      // upper row: hangs from the underside of the snout
+          {
+            float z = z0 + zu[i], t = (z - (z0 + 3.5f)) / 5.0f;
+            float cy = 0.3f - 0.2f * t, r = 1.5f - 0.65f * t;
+            add(HEAD, glm::vec3(side * 0.63f * r, cy - 0.43f * r + 0.12f, z),
+                glm::vec3(-side * 0.05f, -1.0f, -0.15f), Lu[i], 0.16f);
+          }
+        for (int i = 0; i < 3; ++i)                      // lower row: rises from the top of the jaw
+          {
+            float z = z0 + zl[i], t = (z - (z0 + 0.6f)) / 6.7f;
+            float cy = -0.9f + 0.05f * t, r = 0.95f - 0.35f * t;
+            add(JAW, glm::vec3(side * 0.595f * r, cy + 0.393f * r - 0.12f, z),
+                glm::vec3(-side * 0.05f, 1.0f, 0.10f), Ll[i], 0.14f);
+          }
+      }
+    return all;
+  }
+
   Mesh build_wing_mesh(const WingRig& rig, std::vector<int>& bone_of, float h)
   {
     auto O = [](const HNode* n) { return glm::vec3(n->get_world_matrix()[3]); };
@@ -634,10 +678,14 @@ namespace drg
     const std::size_t wing_end = mesh.size();
     std::vector<int> frill_bone;
     mesh.append(build_frill_mesh(frill_bone));                     // after the wings, so the other ranges do not move
-    
+    const std::size_t frill_end = mesh.size();
+    std::vector<int> tooth_bone;
+    mesh.append(build_teeth_mesh(tooth_bone));
+
     // colour classes read by fshader: alpha 0 = body palette, 0.5 = keratin palette, 1 = own colour
     for (std::size_t v = 0; v < mesh.size(); ++v)
-      mesh.colors[v].a = (v < jaw_end || (v >= spike_end && v < wing_end)) ? 0.0f : 0.5f;   // body, jaw, wing bones : horns, toes, spikes, frills
+      if (v >= frill_end) mesh.colors[v].a = 1.0f;                       // teeth: own ivory colour
+      else mesh.colors[v].a = (v < jaw_end || (v >= spike_end && v < wing_end)) ? 0.0f : 0.5f;
 
     // weight bones: the spine bones plus both legs; node_of maps each to its node index
     std::vector<Bone> wbones = bones;
@@ -666,7 +714,8 @@ namespace drg
         else if (v < toe_end)   bone = TOES + (mesh.positions[v].x < 0.0f ? 1.0f : 0.0f);
         else if (v < spike_end) bone = (float)spike_bone[v - toe_end];
         else if (v < wing_end)  bone = WING0 + (float)wing_bone[v - spike_end];
-        else                    bone = (float)frill_bone[v - wing_end];
+        else if (v < frill_end) bone = (float)frill_bone[v - wing_end];
+        else                    bone = (float)tooth_bone[v - frill_end];
         idx[v] = glm::vec4(bone, 0.0f, 0.0f, 0.0f);
         wgt[v] = glm::vec4(1.0f, 0.0f, 0.0f, 0.0f);
       }

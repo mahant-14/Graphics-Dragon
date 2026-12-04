@@ -32,6 +32,9 @@ namespace drg
   //! bone_of[v] = node index each vertex binds to rigidly (head, jaw, or a neck bone).
   Mesh build_frill_mesh(std::vector<int>& bone_of, float cell = 0.08f);
 
+  //! Upper (head bone) and lower (jaw bone) teeth, ivory, rest pose, pelvis frame.
+  Mesh build_teeth_mesh(std::vector<int>& bone_of, float cell = 0.05f);
+
   //! Wing arm and finger bones in the rest pose (pelvis frame), rigid capsules with ball joints.
   //! bone_of[v] = 0..21: +X wing 0..10, -X wing 11..21 (shoulder, elbow, wrist, then finger A, B x 4).
   Mesh build_wing_mesh(const WingRig& rig, std::vector<int>& bone_of, float cell = 0.1f);
