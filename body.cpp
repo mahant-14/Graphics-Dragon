@@ -320,6 +320,27 @@ namespace drg
     return mesh;
   }
 
+  // texcoord.y = ambient occlusion (1 = open) for the first 'count' vertices: how much of the field's
+  // surface lies within a few steps along the normal. s corrects fields whose gradient is below 1.
+  static void bake_ao(Mesh& m, std::size_t count, const Field& sdf)
+  {
+    const int STEPS = 5;
+    const float H0 = 0.4f, K = 1.6f;
+    for (std::size_t v = 0; v < count; ++v)
+      {
+        glm::vec3 p(m.positions[v]), n(m.normals[v]);
+        float s = glm::clamp((sdf(p + 0.1f * n) - sdf(p)) / 0.1f, 0.3f, 1.0f);
+        float occ = 0.0f, w = 0.5f;
+        for (int i = 1; i <= STEPS; ++i)
+          {
+            float h = H0 * i;
+            occ += w * std::max(0.0f, h - sdf(p + h * n) / s);
+            w *= 0.5f;
+          }
+        m.texcoords[v].y = glm::clamp(1.0f - K * occ, 0.0f, 1.0f);
+      }
+  }
+
   Mesh build_body_mesh(float h)
   {
     const std::vector<Bone> bones = rest_bones();
@@ -556,6 +577,9 @@ namespace drg
         bool bone_like = (v >= jaw_end && v < horn_end) || v >= toe_end;      // horns and spikes
         mesh.texcoords[v] = glm::vec2(bone_like ? 0.4f : 1.0f, 0.0f);
       }
+    // texcoord.y = ambient occlusion: body and jaw from the SDF, everything else open
+    for (std::size_t v = 0; v < mesh.size(); ++v) mesh.texcoords[v].y = 1.0f;
+    bake_ao(mesh, jaw_end, [&](const glm::vec3& p) { return std::min(body_sdf(p, bones), jaw_sdf(p)); });
     std::cout << "Skin: " << mesh.size() << " vertices, " << mesh.size() / 3 << " triangles" << std::endl;
 
     count = (GLsizei)mesh.size();

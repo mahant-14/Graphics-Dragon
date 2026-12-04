@@ -244,7 +244,7 @@ void renderGL(void)
   if (show_membrane)
     {
       glUniform1f(uSpecular, 0.0f);      // matte skin
-      membrane.update(spine, wing_rig, leg_rig, glm::vec4(palette.membrane_a, 1.0f), glm::vec4(palette.membrane_b, 1.0f));
+      membrane.update(spine, wing_rig, leg_rig, glm::vec4(palette.membrane_a, 1.0f), glm::vec4(palette.membrane_b, 1.0f));  
       membrane.render();
     }
 

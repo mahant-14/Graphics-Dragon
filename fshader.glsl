@@ -140,15 +140,24 @@ void main ()
     }
   }
 
-  vec3 hemi = mix(uGroundAmbient, uSkyAmbient, 0.5 * n.y + 0.5);
+  // ambient occlusion: baked per vertex in tex.y (skin only), times a cavity term from the scale height
+  float ao = 1.0;
+  if (uTriplanar == 1)
+  {
+    float cav = mix(0.6, 1.0, smoothstep(0.0, 0.6, tri.a));
+    ao = clamp(tex.y, 0.0, 1.0) * mix(1.0, mix(cav, 1.0, belly), strength);
+  }
+  float aod = mix(1.0, ao, 0.6);           // direct light is occluded less than ambient
+
+  vec3 hemi = mix(uGroundAmbient, uSkyAmbient, 0.5 * n.y + 0.5) * ao;
   vec3 light = hemi
-             + uKeyColor  * max(dot(n, normalize(uKeyDir)),  0.0)
-             + uFillColor * max(dot(n, normalize(uFillDir)), 0.0);
+             + (uKeyColor  * max(dot(n, normalize(uKeyDir)),  0.0)
+              + uFillColor * max(dot(n, normalize(uFillDir)), 0.0)) * aod;
 
   vec3 toF = uFirePos - worldPos;
   float dF = length(toF);
   float fa = clamp(1.0 - (dF * dF) / (uFireRange * uFireRange), 0.0, 1.0);
-  light += uFireColor * (fa * fa) * max(dot(n, toF / max(dF, 1e-3)), 0.0);
+  light += uFireColor * (fa * fa) * max(dot(n, toF / max(dF, 1e-3)), 0.0) * aod;
 
   vec3 Lk = normalize(uKeyDir);
   vec3 V = normalize(uEyePos - worldPos);
@@ -179,7 +188,7 @@ void main ()
     albedo.rgb *= 0.92 + 0.08 * sin(0.31 * restP.x + 0.17 * restP.y) * sin(0.23 * restP.z + 0.4 * restP.y);
   }
 
-  vec3 lit = albedo.rgb * light + uSpecular * spec * uKeyColor;
+  vec3 lit = albedo.rgb * light + uSpecular * spec * uKeyColor * aod;
 
   // n faces the viewer here, so a key light behind the sheet gives dot(n, Lk) < 0
   lit += albedo.rgb * vec3(1.0, 0.55, 0.30) * uKeyColor * uTranslucency * max(-dot(n, Lk), 0.0);  
