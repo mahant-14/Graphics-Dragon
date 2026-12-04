@@ -112,7 +112,7 @@ namespace drg
                                0.95f, 0.6f, 0.85f, 0.55f});
     }
 
-    // horn: swept-back curved chain of 3 tapered capsules, mirrored with |x|
+    // horn: swept-back curved chain of 3 tapered capsules, mirrored with |x|, with rings along its length
     float horn_sdf(const glm::vec3& p)
     {
       const float z0 = head_z();
@@ -120,11 +120,26 @@ namespace drg
       const glm::vec3 P[4] = { glm::vec3(0.9f, 1.2f, z0 + 0.9f), glm::vec3(1.5f, 2.4f, z0 - 0.8f),
                                glm::vec3(2.1f, 3.0f, z0 - 3.2f), glm::vec3(2.5f, 2.9f, z0 - 5.6f) };
       const float R[4] = { 0.45f, 0.36f, 0.24f, 0.12f };
-      float d = 1e9f;
+      const float RIDGE_LEN = 0.8f, RIDGE_AMP = 0.2f;
+
+      float best = 1e9f, s_best = 0.0f, r_best = R[0], s0 = 0.0f;
       for (int i = 0; i < 3; ++i)
-        d = std::min(d, bone_dist(q, Bone{P[i], P[i + 1], R[i], R[i + 1], 1.0f, 1.0f, 0.1f}));
-      return d;
-    }    
+        {
+          float d = bone_dist(q, Bone{P[i], P[i + 1], R[i], R[i + 1], 1.0f, 1.0f, 0.1f});
+          glm::vec3 ab = P[i + 1] - P[i];
+          float len = glm::length(ab);
+          if (d < best)
+            {
+              float t = glm::clamp(glm::dot(q - P[i], ab) / glm::dot(ab, ab), 0.0f, 1.0f);
+              best = d;
+              s_best = s0 + t * len;                       // arc length along the horn
+              r_best = glm::mix(R[i], R[i + 1], t);
+            }
+          s0 += len;
+        }
+      float fade = glm::smoothstep(0.4f, 1.2f, s_best);    // smooth where the horn leaves the skull
+      return best + RIDGE_AMP * r_best * fade * std::sin(6.2831853f * s_best / RIDGE_LEN);
+    }
 
     glm::vec3 pitched(float deg)       // where Rx(deg) sends +Z
     {
@@ -574,8 +589,10 @@ namespace drg
 
     for (std::size_t v = 0; v < spike_end; ++v)                    // texcoord.x = scale strength (wings set their own)
       {
-        bool bone_like = (v >= jaw_end && v < horn_end) || v >= toe_end;      // horns and spikes
-        mesh.texcoords[v] = glm::vec2(bone_like ? 0.4f : 1.0f, 0.0f);
+        float st = 1.0f;                                           // body, jaw, toes
+        if (v >= jaw_end && v < horn_end) st = 0.0f;               // horns: smooth ridged keratin, no scales
+        else if (v >= toe_end)            st = 0.4f;               // spikes
+        mesh.texcoords[v] = glm::vec2(st, 0.0f);
       }
     // texcoord.y = ambient occlusion: body and jaw from the SDF, everything else open
     for (std::size_t v = 0; v < mesh.size(); ++v) mesh.texcoords[v].y = 1.0f;

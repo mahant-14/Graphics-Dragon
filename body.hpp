@@ -20,7 +20,7 @@ namespace drg
   Mesh build_jaw_mesh(float cell = 0.3f);  
 
   //! Both horns in the rest pose (pelvis frame), cream coloured, bound rigidly to the head bone.
-  Mesh build_horn_mesh(float cell = 0.1f);  
+  Mesh build_horn_mesh(float cell = 0.06f);  
 
   //! Toes of both feet in the rest pose (pelvis frame), cream, bound rigidly to the toes nodes.
   Mesh build_toe_mesh(float cell = 0.1f);  
