@@ -435,13 +435,14 @@ namespace drg
   static float blade_dist(const glm::vec3& p, const Blade& b)
   {
     glm::vec3 r = p - b.base;
-    float t = glm::clamp(glm::dot(r, b.u), 0.0f, b.L);
+    float ax = glm::dot(r, b.u);
+    float t = glm::clamp(ax, 0.0f, b.L);
     float f = t / b.L;
     float hw = b.hw * (1.0f - f) + 0.06f;
     float ht = b.ht * (1.0f - 0.6f * f) + 0.05f;
     glm::vec3 q = r - b.u * t;
     float d = glm::length(glm::vec2(glm::dot(q, b.v) / hw, glm::dot(q, b.w) / ht)) - 1.0f;
-    return d * std::min(hw, ht);
+    return std::max(d * std::min(hw, ht), std::abs(ax - t));     // flat end caps at the base and the tip
   }
 
   Mesh build_frill_mesh(std::vector<int>& bone_of, float h)
@@ -494,6 +495,54 @@ namespace drg
         float L = 2.4f + 0.6f * r;
         add(bi, make_blade(glm::vec3(0.0f, r - 0.5f, z), dir, L, 0.28f * L, 0.13f));
       }
+
+    auto push = [&](const Mesh& one, int bi)
+    {
+      all.append(one);
+      bone_of.insert(bone_of.end(), one.size(), bi);
+    };
+
+    // tail spade: a flat leaf at the tail tip, rigid on the last tail bone
+    {
+      const float Z0 = -45.0f, L = 6.0f, W = 1.8f, HT = 0.16f;
+      auto spade = [&](const glm::vec3& p)
+      {
+        float ax = Z0 - p.z;                                       // distance along the blade (the tail runs toward -z)
+        float t = glm::clamp(ax, 0.0f, L), f = t / L;
+        float hw = 0.06f + W * std::sin(3.14159265f * std::pow(f, 0.7f));
+        float d = (glm::length(glm::vec2(p.x / hw, p.y / HT)) - 1.0f) * std::min(hw, HT);
+        return std::max(d, std::abs(ax - t));
+      };
+      push(extract_mesh(spade, glm::vec3(-W - 0.5f, -0.8f, Z0 - L - 0.4f), glm::vec3(W + 0.5f, 0.8f, Z0 + 0.4f), h),
+           (int)bones.size() - 2);                                 // the last tail bone (node 14)
+    }
+
+    // toe claws: two curved capsules continuing each toe, rigid on the toes node (23 = +X foot, 24 = -X foot)
+    {
+      using namespace leg_params;
+      const std::vector<Bone> lb = leg_bones();
+      const float a4 = glm::radians(THIGH_REST + SHIN_REST + META_REST + TOE_REST);
+      const int TOES = (int)bones.size() + 7;
+      const glm::vec3 down(0.0f, -1.0f, 0.0f);
+      for (int side = -1; side <= 1; side += 2)
+        {
+          const glm::vec3 base(side * lb[2].b.x, lb[2].b.y, lb[2].b.z);
+          for (int t = 0; t < TOE_COUNT; ++t)
+            {
+              float phi = glm::radians((t - (TOE_COUNT - 1) * 0.5f) * TOE_FAN);
+              glm::vec3 d(side * std::sin(phi), -std::sin(a4) * std::cos(phi), std::cos(a4) * std::cos(phi));
+              glm::vec3 tip = base + TOE_LEN * d;
+              glm::vec3 d1 = glm::normalize(d + 0.35f * down), d2 = glm::normalize(d + 1.1f * down);
+              glm::vec3 P0 = tip - 0.4f * d, P1 = P0 + 1.2f * d1, P2 = P1 + 1.0f * d2;
+              Bone c1{P0, P1, 0.22f, 0.17f, 1.0f, 1.0f, 0.07f}, c2{P1, P2, 0.17f, 0.07f, 1.0f, 1.0f, 0.07f};
+              push(extract_mesh([&](const glm::vec3& p) { return std::min(bone_dist(p, c1), bone_dist(p, c2)); },
+                                glm::min(glm::min(P0, P1), P2) - glm::vec3(0.5f),
+                                glm::max(glm::max(P0, P1), P2) + glm::vec3(0.5f), 0.04f),
+                   side > 0 ? TOES : TOES + 1);
+            }
+        }
+    }
+
     return all;
   }
 
