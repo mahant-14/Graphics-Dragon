@@ -445,7 +445,7 @@ namespace drg
     return std::max(d * std::min(hw, ht), std::abs(ax - t));     // flat end caps at the base and the tip
   }
 
-  Mesh build_frill_mesh(std::vector<int>& bone_of, float h)
+  Mesh build_frill_mesh(const WingRig& rig, std::vector<int>& bone_of, float h)
   {
     const std::vector<Bone> bones = rest_bones();
     const float z0 = head_z();
@@ -540,6 +540,25 @@ namespace drg
                                 glm::max(glm::max(P0, P1), P2) + glm::vec3(0.5f), 0.04f),
                    side > 0 ? TOES : TOES + 1);
             }
+        }
+    }
+
+    // wing thumb claws: two curved capsules at each wrist, rigid on the wrist node (36 + ... : WING0 + 2 + 11 s)
+    {
+      const int WRIST0 = (int)bones.size() + 9 + 2;
+      const glm::vec3 down(0.0f, -1.0f, 0.0f);
+      for (int s = 0; s < 2; ++s)
+        {
+          const Wing& w = rig.wings[s];
+          glm::vec3 O(w.arm.joints[2]->get_world_matrix()[3]);
+          glm::vec3 f = glm::normalize(glm::vec3(0.25f * w.side, 0.15f, 1.0f));
+          glm::vec3 d2 = glm::normalize(f + 1.0f * down);
+          glm::vec3 P0 = O + glm::vec3(0.0f, 0.35f, 0.45f), P1 = P0 + 1.5f * f, P2 = P1 + 1.7f * d2;
+          Bone c1{P0, P1, 0.50f, 0.38f, 1.0f, 1.0f, 0.07f}, c2{P1, P2, 0.38f, 0.07f, 1.0f, 1.0f, 0.07f};
+          push(extract_mesh([&](const glm::vec3& p) { return std::min(bone_dist(p, c1), bone_dist(p, c2)); },
+                            glm::min(glm::min(P0, P1), P2) - glm::vec3(0.6f),
+                            glm::max(glm::max(P0, P1), P2) + glm::vec3(0.6f), 0.04f),
+               WRIST0 + 11 * s);
         }
     }
 
@@ -726,7 +745,7 @@ namespace drg
     mesh.append(build_wing_mesh(wings, wing_bone));
     const std::size_t wing_end = mesh.size();
     std::vector<int> frill_bone;
-    mesh.append(build_frill_mesh(frill_bone));                     // after the wings, so the other ranges do not move
+    mesh.append(build_frill_mesh(wings, frill_bone));                     // after the wings, so the other ranges do not move
     const std::size_t frill_end = mesh.size();
     std::vector<int> tooth_bone;
     mesh.append(build_teeth_mesh(tooth_bone));

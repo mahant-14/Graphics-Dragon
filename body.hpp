@@ -30,7 +30,7 @@ namespace drg
 
   //! Flat swept-back blades: cheek and jaw frills and a neck mane (rest pose, pelvis frame).
   //! bone_of[v] = node index each vertex binds to rigidly (head, jaw, or a neck bone).
-  Mesh build_frill_mesh(std::vector<int>& bone_of, float cell = 0.08f);
+  Mesh build_frill_mesh(const WingRig& rig, std::vector<int>& bone_of, float cell = 0.08f);
 
   //! Upper (head bone) and lower (jaw bone) teeth, ivory, rest pose, pelvis frame.
   Mesh build_teeth_mesh(std::vector<int>& bone_of, float cell = 0.05f);
