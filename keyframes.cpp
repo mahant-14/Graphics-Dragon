@@ -332,6 +332,8 @@ namespace drg
     int first_time() { return keyframes.front().time; }
     int last_time()  { return keyframes.back().time; }
 
+    int record_total() { return (last_time() - first_time()) * RECORD_FPS / KEYFRAME_FPS + 1; }   // output frames of a recording
+
     bool have_keyframes()
     {
       if (!keyframes.empty()) return true;
@@ -447,7 +449,7 @@ namespace drg
     dragon_roll = dragon_pitch = 0.0f;
     record_count = 0;
     mode = RECORDING;
-    std::cout << "Recording " << last_time() - first_time() + 1 << " frames at "
+    std::cout << "Recording " << record_total() << " frames at "
               << rec_w << "x" << rec_h << " to frames/" << std::endl;
   }
 
@@ -460,18 +462,18 @@ namespace drg
       {
         if (start_pending) { play_start = now; start_pending = false; }
 
-        int frame = first_time() + (int)((now - play_start) * KEYFRAME_FPS);
-        if (frame >= last_time())
+        float frame = (float)first_time() + (float)((now - play_start) * KEYFRAME_FPS);   // fractional: no 30 Hz stepping
+        if (frame >= (float)last_time())
           {
             apply_at((float)last_time());
             mode = IDLE;
             dragon_roll = dragon_pitch = 0.0f;
             std::cout << "Playback finished" << std::endl;
           }
-        else apply_at((float)frame);
+        else apply_at(frame);
       }
     else if (mode == RECORDING)
-      apply_at((float)(first_time() + record_count));
+      apply_at((float)first_time() + (float)record_count * (float)KEYFRAME_FPS / (float)RECORD_FPS);
   }
 
   void keyframe_after_render()
@@ -497,11 +499,11 @@ namespace drg
     stbi_write_png(name, rec_w, rec_h, 3, pixels.data(), rec_w * 3);
 
     ++record_count;
-    int total = last_time() - first_time() + 1;
+    int total = record_total();
     if (record_count % 30 == 0 && record_count < total)
       std::cout << "  " << record_count << " / " << total << std::endl;
 
-    if (first_time() + record_count > last_time())
+    if (record_count >= total)
       {
         mode = IDLE;
         dragon_roll = dragon_pitch = 0.0f;

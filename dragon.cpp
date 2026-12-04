@@ -279,6 +279,7 @@ int main(int argc, char** argv)
     }
 
   glfwMakeContextCurrent(window);
+  glfwSwapInterval(1);                  // vsync: one swap per display refresh
 
   glewExperimental = GL_TRUE;
   GLenum err = glewInit();
@@ -305,7 +306,7 @@ int main(int argc, char** argv)
   while (glfwWindowShouldClose(window) == 0)
     {
       double now = glfwGetTime();
-      frame_dt = drg::keyframe_recording() ? 1.0f / drg::KEYFRAME_FPS
+      frame_dt = drg::keyframe_recording() ? 1.0f / drg::RECORD_FPS
                                            : std::min((float)(now - last_time), 0.1f);
       update_mood(frame_dt);
       update_palette(frame_dt);
