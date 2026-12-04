@@ -417,6 +417,86 @@ namespace drg
     return all;
   }
 
+  // flat tapered blade: base -> base + L u. v = width axis (world up made perpendicular to u), w = thin axis
+  struct Blade { glm::vec3 base, u, v, w; float L, hw, ht; };
+
+  static Blade make_blade(const glm::vec3& base, const glm::vec3& dir, float L, float hw, float ht)
+  {
+    Blade b;
+    b.base = base;
+    b.u = glm::normalize(dir);
+    const glm::vec3 up(0.0f, 1.0f, 0.0f);
+    b.v = glm::normalize(up - b.u * glm::dot(up, b.u));
+    b.w = glm::cross(b.u, b.v);
+    b.L = L; b.hw = hw; b.ht = ht;
+    return b;
+  }
+
+  static float blade_dist(const glm::vec3& p, const Blade& b)
+  {
+    glm::vec3 r = p - b.base;
+    float t = glm::clamp(glm::dot(r, b.u), 0.0f, b.L);
+    float f = t / b.L;
+    float hw = b.hw * (1.0f - f) + 0.06f;
+    float ht = b.ht * (1.0f - 0.6f * f) + 0.05f;
+    glm::vec3 q = r - b.u * t;
+    float d = glm::length(glm::vec2(glm::dot(q, b.v) / hw, glm::dot(q, b.w) / ht)) - 1.0f;
+    return d * std::min(hw, ht);
+  }
+
+  Mesh build_frill_mesh(std::vector<int>& bone_of, float h)
+  {
+    const std::vector<Bone> bones = rest_bones();
+    const float z0 = head_z();
+    const int HEAD = (int)bones.size() - 1, JAW = (int)bones.size();
+
+    Mesh all;
+    bone_of.clear();
+    auto add = [&](int bi, const Blade& b)
+    {
+      glm::vec3 tip = b.base + b.L * b.u;
+      float pad = std::max(b.hw, b.ht) + 0.3f;
+      Mesh one = extract_mesh([&](const glm::vec3& p) { return blade_dist(p, b); },
+                              glm::min(b.base, tip) - glm::vec3(pad), glm::max(b.base, tip) + glm::vec3(pad), h);
+      all.append(one);
+      bone_of.insert(bone_of.end(), one.size(), bi);
+    };
+
+    struct Spec { glm::vec3 base, dir; float L, hw; };
+    const Spec cheek[3] = {
+      { glm::vec3(0.9f, -0.4f, z0 + 1.2f), glm::vec3(0.55f, -0.15f, -0.8f), 4.5f, 0.9f },
+      { glm::vec3(0.9f, -0.3f, z0 + 0.4f), glm::vec3(0.60f, -0.05f, -0.8f), 3.6f, 0.8f },
+      { glm::vec3(0.9f, -0.2f, z0 - 0.3f), glm::vec3(0.60f,  0.10f, -0.8f), 2.6f, 0.6f } };
+    const Spec jaw[3] = {
+      { glm::vec3(0.6f, -0.9f, z0 + 3.0f), glm::vec3(0.45f, -0.30f, -0.84f), 3.5f, 0.6f },
+      { glm::vec3(0.6f, -0.9f, z0 + 2.0f), glm::vec3(0.45f, -0.30f, -0.84f), 2.8f, 0.5f },
+      { glm::vec3(0.6f, -0.9f, z0 + 1.0f), glm::vec3(0.45f, -0.30f, -0.84f), 2.0f, 0.4f } };
+
+    for (int side = -1; side <= 1; side += 2)
+      for (int i = 0; i < 3; ++i)
+        {
+          const Spec& c = cheek[i];
+          add(HEAD, make_blade(glm::vec3(side * c.base.x, c.base.y, c.base.z),
+                               glm::vec3(side * c.dir.x, c.dir.y, c.dir.z), c.L, c.hw, 0.14f));
+          const Spec& j = jaw[i];
+          add(JAW, make_blade(glm::vec3(side * j.base.x, j.base.y, j.base.z),
+                              glm::vec3(side * j.dir.x, j.dir.y, j.dir.z), j.L, j.hw, 0.12f));
+        }
+
+    // neck mane: sagittal blades on the dorsal midline, each bound to the neck bone under it
+    const float tilt = glm::radians(55.0f);
+    const glm::vec3 dir(0.0f, std::cos(tilt), -std::sin(tilt));
+    for (float z = 47.0f; z >= 26.0f; z -= 2.4f)
+      {
+        float r = 0.0f;
+        int bi = spine_bone_at(z, bones, r);
+        if (bi < 0) continue;
+        float L = 2.4f + 0.6f * r;
+        add(bi, make_blade(glm::vec3(0.0f, r - 0.5f, z), dir, L, 0.28f * L, 0.13f));
+      }
+    return all;
+  }
+
   Mesh build_wing_mesh(const WingRig& rig, std::vector<int>& bone_of, float h)
   {
     auto O = [](const HNode* n) { return glm::vec3(n->get_world_matrix()[3]); };
@@ -551,10 +631,13 @@ namespace drg
     const std::size_t spike_end = mesh.size();
     std::vector<int> wing_bone;
     mesh.append(build_wing_mesh(wings, wing_bone));
+    const std::size_t wing_end = mesh.size();
+    std::vector<int> frill_bone;
+    mesh.append(build_frill_mesh(frill_bone));                     // after the wings, so the other ranges do not move
     
     // colour classes read by fshader: alpha 0 = body palette, 0.5 = keratin palette, 1 = own colour
     for (std::size_t v = 0; v < mesh.size(); ++v)
-      mesh.colors[v].a = (v < jaw_end || v >= spike_end) ? 0.0f : 0.5f;   // body, jaw, wing bones : horns, toes, spikes
+      mesh.colors[v].a = (v < jaw_end || (v >= spike_end && v < wing_end)) ? 0.0f : 0.5f;   // body, jaw, wing bones : horns, toes, spikes, frills
 
     // weight bones: the spine bones plus both legs; node_of maps each to its node index
     std::vector<Bone> wbones = bones;
@@ -582,7 +665,8 @@ namespace drg
         else if (v < horn_end)  bone = HEAD;
         else if (v < toe_end)   bone = TOES + (mesh.positions[v].x < 0.0f ? 1.0f : 0.0f);
         else if (v < spike_end) bone = (float)spike_bone[v - toe_end];
-        else                    bone = WING0 + (float)wing_bone[v - spike_end];
+        else if (v < wing_end)  bone = WING0 + (float)wing_bone[v - spike_end];
+        else                    bone = (float)frill_bone[v - wing_end];
         idx[v] = glm::vec4(bone, 0.0f, 0.0f, 0.0f);
         wgt[v] = glm::vec4(1.0f, 0.0f, 0.0f, 0.0f);
       }

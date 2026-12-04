@@ -28,6 +28,10 @@ namespace drg
   //! Dorsal spikes along neck, torso and tail (rest pose, pelvis frame). bone_of[v] = node each vertex binds to rigidly.
   Mesh build_spike_mesh(std::vector<int>& bone_of, float cell = 0.1f);
 
+  //! Flat swept-back blades: cheek and jaw frills and a neck mane (rest pose, pelvis frame).
+  //! bone_of[v] = node index each vertex binds to rigidly (head, jaw, or a neck bone).
+  Mesh build_frill_mesh(std::vector<int>& bone_of, float cell = 0.08f);
+
   //! Wing arm and finger bones in the rest pose (pelvis frame), rigid capsules with ball joints.
   //! bone_of[v] = 0..21: +X wing 0..10, -X wing 11..21 (shoulder, elbow, wrist, then finger A, B x 4).
   Mesh build_wing_mesh(const WingRig& rig, std::vector<int>& bone_of, float cell = 0.1f);
