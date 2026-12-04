@@ -48,7 +48,7 @@ int win_width = 1024, win_height = 768;
 bool show_normals = false;
 
 bool bump_on = true;
-const float BUMP_SCALE = 0.25f;    // relief height in world units (scale pitch is about 2)
+const float BUMP_SCALE = 0.4f;    // relief height in world units (scale pitch is about 2)
 
 // the spine: pelvis root + torso/neck/tail chains
 drg::Spine spine;

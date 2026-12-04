@@ -50,42 +50,50 @@ namespace drg
     return t * t * (3.0f - 2.0f * t);
   }
 
-  // N x N scales per tile (N must be even so the row offset survives wrapping)
+   // Pointed overlapping shingles, N x N scales per tile (N even: the half-scale row offset must survive wrapping).
+  // Tips point toward -v. rgb = grey albedo, a = height (rises root -> tip, drops at the free edge).
   static GLuint make_scales(int size, int N)
   {
+    const float L = 1.7f;       // scale length in rows: the tip reaches 0.7 rows into the next row
+    const float D0 = 0.5f;      // the sides stay straight this far from the root, then taper to the tip
+    const float EDGE = 0.06f;   // outline width, in scale widths
+
     std::vector<unsigned char> px(size * size * 4);
     for (int y = 0; y < size; ++y)
       for (int x = 0; x < size; ++x)
         {
-          float fx = (x + 0.5f) / size * N, fy = (y + 0.5f) / size * N;   // cell units
-          int a0 = (int)floorf(fx), b0 = (int)floorf(fy);
+          float fx = (x + 0.5f) / size * N, fy = (y + 0.5f) / size * N;
+          int m = (int)floorf(fy);
 
-          float f1 = 1e9f, f2 = 1e9f;
-          int ia = 0, ib = 0;
-          for (int b = b0 - 1; b <= b0 + 1; ++b)
-            for (int a = a0 - 1; a <= a0 + 1; ++a)
-              {
-                float off = (((b % 2) + 2) % 2) ? 0.5f : 0.0f;
-                float cx = a + 0.5f + off, cy = b + 0.5f;
-                float d = sqrtf((fx - cx) * (fx - cx) + (fy - cy) * (fy - cy));
-                if (d < f1)      { f2 = f1; f1 = d; ia = a; ib = b; }
-                else if (d < f2) { f2 = d; }
-              }
+          float g = 0.10f, h = 0.0f;                 // covered by no scale: a dark, deep gap
+          for (int k = m + 1; k >= m; --k)           // the row on the head side is tested first: its tip lies on top
+            {
+              float off = (((k % 2) + 2) % 2) ? 0.5f : 0.0f;
+              int c = (int)floorf(fx - off);
+              float ax = fx - (c + 0.5f + off);      // across the scale, -0.5 .. 0.5
+              float d = (float)(k + 1) - fy;         // along the scale, from the root
+              if (d > L) continue;
 
-          int wa = ((ia % N) + N) % N, wb = ((ib % N) + N) % N;       // wrapped id, only for the tint
-          float tint   = 0.88f + 0.12f * (float)(hash2(wa, wb) & 255) / 255.0f;
-          float crease = smooth(0.0f, 0.18f, f2 - f1);                // 0 on the cell boundary
-          float dome   = 1.0f - 0.30f * smooth(0.0f, 0.55f, f1);      // darker toward the edge
+              float tau = std::min(1.0f, std::max(0.0f, (d - D0) / (L - D0)));
+              float e = 0.5f * (1.0f - powf(tau, 1.6f)) - fabsf(ax);   // distance inside the outline
+              if (e < 0.0f) continue;
 
-          float v = std::min(1.0f, tint * dome * (0.30f + 0.70f * crease));
-          unsigned char g = (unsigned char)(v * 255.0f);
-          
-          // height: grooves at the cell boundary, a dome in the middle
-          float h = smooth(0.0f, 0.28f, f2 - f1) * (1.0f - 0.45f * smooth(0.0f, 0.6f, f1));
+              float t = d / L;
+              float edge = smooth(0.0f, EDGE, e);                      // 0 on the outline
+              float ramp = 0.35f + 0.65f * smooth(0.0f, 1.0f, t);      // low at the root, high at the tip
+              int wc = ((c % N) + N) % N, wk = ((k % N) + N) % N;      // wrapped ids, only for the tint
+              float tint = 0.86f + 0.14f * (float)(hash2(wc, wk) & 255) / 255.0f;
+              float rim = (1.0f - edge) * smooth(0.3f, 0.7f, t);       // pale edge on the tip half
 
-          int k = 4 * (y * size + x);
-          px[k] = px[k + 1] = px[k + 2] = g;
-          px[k + 3] = (unsigned char)(std::min(1.0f, std::max(0.0f, h)) * 255.0f);
+              g = tint * (0.62f + 0.22f * t) + 0.30f * rim;
+              h = ramp * (0.6f + 0.4f * edge);
+              break;
+            }
+
+          unsigned char gv = (unsigned char)(std::min(1.0f, g) * 255.0f);
+          int i = 4 * (y * size + x);
+          px[i] = px[i + 1] = px[i + 2] = gv;
+          px[i + 3] = (unsigned char)(std::min(1.0f, std::max(0.0f, h)) * 255.0f);
         }
     return upload(px, size, 4);
   }
@@ -174,7 +182,7 @@ namespace drg
   void init_textures()
   {
     tex_test   = make_checker(64, 32);
-    tex_scales = make_scales(256, 4);
+    tex_scales = make_scales(512, 4);
     tex_eye = make_eye(128);
     tex_membrane = make_membrane(256, 6);
   }

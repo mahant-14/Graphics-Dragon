@@ -77,7 +77,7 @@ float density(vec3 p)
 vec4 tri_sample(vec3 p, vec3 w)
 {
   vec3 q = p * (density(p) / TRI_TILE);
-  return w.x * texture(uTexture, q.zy)
+  return w.x * texture(uTexture, q.yz)
        + w.y * texture(uTexture, q.xz)
        + w.z * texture(uTexture, q.xy);
 }
@@ -124,7 +124,7 @@ void main ()
   float belly = 0.0, plate = 1.0;
   if (uTriplanar == 1)
   {
-    vec3 w = pow(abs(normalize(restN)), vec3(4.0));
+    vec3 w = pow(abs(normalize(restN)), vec3(8.0));
     w /= (w.x + w.y + w.z);
     tri = tri_sample(restP, w);
     belly = belly_mask(restP, restN, strength);
@@ -175,7 +175,7 @@ void main ()
     albedo.rgb *= mix(vec3(1.0), tri.rgb, strength * (1.0 - 0.7 * belly));   // plates replace most of the scale tint
     albedo.rgb *= mix(1.0, 0.7 + 0.3 * plate, belly);                       // dark grooves between plates
     float back = smoothstep(0.6, 0.95, normalize(restN).y) * smoothstep(0.7, 1.0, strength);
-    albedo.rgb *= mix(vec3(1.0), vec3(0.62, 0.60, 0.72), back);             // darker dorsal band
+    albedo.rgb *= mix(1.0, 0.68, back);                                     // darker dorsal band (neutral: works for both palettes)
     albedo.rgb *= 0.92 + 0.08 * sin(0.31 * restP.x + 0.17 * restP.y) * sin(0.23 * restP.z + 0.4 * restP.y);
   }
 
