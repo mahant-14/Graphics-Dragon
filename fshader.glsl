@@ -48,6 +48,10 @@ uniform float uEyeBlue;    // 0..1: swap red and blue of the albedo (eyes only)
 uniform vec3 uSunDir;         // same sun as the sky pass
 uniform vec3 uSunGlow;        // glow colour * strength; zero = no glow in the fog
 
+uniform vec4 uLeg[4];         // rest-pose +X leg (uploaded by Skin::init): xyz = hip, knee, ankle, toe base; w = capsule radius there
+const float LEG_TILES = 3.0;  // texture tiles around a limb (4 scales each, so 12 around). Must be an integer: the texture wraps
+const float TWO_PI = 6.2831853;
+
 vec3 palette_color(float a, float belly)
 {
   vec3 c = uBodyStop[0];
@@ -84,6 +88,65 @@ vec4 tri_sample(vec3 p, vec3 w)
   return w.x * texture(uTexture, q.yz)
        + w.y * texture(uTexture, q.xz)
        + w.z * texture(uTexture, q.xy);
+}
+
+// Limb coordinates of a rest-pose point on the +X leg (|x| mirrors the other leg).
+// ang = (e.x, e.n): the offset from the axis in the limb frame (x outward, n the in-plane normal)
+// rows = distance along the limb in tile rows, with square scales at the local radius (integral of K / (2 pi r) ds)
+// dist = distance to the nearest limb surface, arc = distance along the limb from the hip
+void leg_coords(vec3 p, out vec2 ang, out float rows, out float dist, out float arc)
+{
+  vec3 q = vec3(abs(p.x), p.y, p.z);
+  float best = 1e9, v0 = 0.0, s0 = 0.0;
+  ang = vec2(1.0, 0.0); rows = 0.0; dist = 0.0; arc = 0.0;
+  for (int i = 0; i < 3; ++i)
+  {
+    vec3 a = uLeg[i].xyz, b = uLeg[i + 1].xyz;
+    float ra = uLeg[i].w, rb = uLeg[i + 1].w;
+    vec3 ab = b - a;
+    float len = length(ab);
+    vec3 axis = ab / len;
+    float t = clamp(dot(q - a, ab) / (len * len), 0.0, 1.0);
+    vec3 e = q - (a + ab * t);
+    float r = mix(ra, rb, t);
+    float k = LEG_TILES / TWO_PI;
+    float seg = (abs(rb - ra) > 1e-3) ? k * len / (rb - ra) * log(r / ra) * 1.0 : k * t * len / ra;   // rows to this point
+    float seg_end = (abs(rb - ra) > 1e-3) ? k * len / (rb - ra) * log(rb / ra) : k * len / ra;      // rows over the whole bone
+    float d = length(e) - r;
+    if (d < best)
+    {
+      best = d;
+      vec3 n = normalize(cross(axis, vec3(1.0, 0.0, 0.0)));
+      ang = vec2(e.x + 1e-5, dot(e, n));
+      rows = v0 + seg;
+      dist = d;
+      arc = s0 + t * len;
+    }
+    v0 += seg_end;
+    s0 += len;
+  }
+}
+
+// scale texture at a rest-pose point: body triplanar, blended into the limb mapping on the legs
+vec4 skin_sample(vec3 p, vec3 w)
+{
+  vec4 body = tri_sample(p, w);
+
+  vec2 ang; float rows, dist, arc;
+  leg_coords(p, ang, rows, dist, arc);
+  float on = (color.a < 0.25) ? 1.0 : 0.0;                              // palette-class skin only (not toes, horns, claws)
+  float wl = on * (1.0 - smoothstep(0.4, 1.6, dist)) * smoothstep(0.3, 3.0, arc);
+
+  float v  = -rows;                                                     // tips point toward -v: toward the foot
+  float uA = atan(ang.y, ang.x) * (LEG_TILES / TWO_PI);                 // seam on the inner side of the limb
+  float uB = atan(-ang.y, -ang.x) * (LEG_TILES / TWO_PI);               // the same angle turned half a revolution: seam on the outer side
+  vec2 gAx = dFdx(vec2(uA, v)), gAy = dFdy(vec2(uA, v));
+  vec2 gBx = dFdx(vec2(uB, v)), gBy = dFdy(vec2(uB, v));
+  bool useB = (abs(gAx.x) + abs(gAy.x)) > (abs(gBx.x) + abs(gBy.x));    // pick the version with no seam under this pixel
+  vec2 uv = useB ? vec2(uB + 0.5 * LEG_TILES, v) : vec2(uA, v);         // + K/2 tiles undoes the half turn (K/2 = 0.5 mod 1)
+  vec4 limb = textureGrad(uTexture, uv, useB ? gBx : gAx, useB ? gBy : gAy);
+
+  return mix(body, limb, wl);
 }
 
 const float PLATE_TILE = 3.0;   // world units per belly plate (before the density factor)
@@ -156,7 +219,7 @@ void main ()
   {
     vec3 w = pow(abs(normalize(restN)), vec3(8.0));
     w /= (w.x + w.y + w.z);
-    tri = tri_sample(restP, w);
+    tri = skin_sample(restP, w);
     belly = belly_mask(restP, restN, strength);
     plate = plate_h(restP);
     if (uBumpScale != 0.0)
@@ -164,8 +227,8 @@ void main ()
       float amp = uBumpScale * strength / density(restP);
       vec3 px = restP + dFdx(restP), py = restP + dFdy(restP);
       float h0 = mix(tri.a, 1.5 * plate, belly);
-      float hx = mix(tri_sample(px, w).a, 1.5 * plate_h(px), belly);
-      float hy = mix(tri_sample(py, w).a, 1.5 * plate_h(py), belly);
+      float hx = mix(skin_sample(px, w).a, 1.5 * plate_h(px), belly);
+      float hy = mix(skin_sample(py, w).a, 1.5 * plate_h(py), belly);
       n = bumped(n, worldPos, (hx - h0) * amp, (hy - h0) * amp);
     }
   }

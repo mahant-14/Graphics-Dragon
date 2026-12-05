@@ -705,6 +705,16 @@ namespace drg
   {
     std::vector<Bone> bones = rest_bones();
 
+    {
+      // leg axis for the limb-space scale mapping in fshader: hip, knee, ankle, toe base (xyz) and the capsule radius there (w)
+      const std::vector<Bone> lb = leg_bones();
+      const float pts[16] = { lb[0].a.x, lb[0].a.y, lb[0].a.z, lb[0].ra,
+                              lb[1].a.x, lb[1].a.y, lb[1].a.z, lb[1].ra,
+                              lb[2].a.x, lb[2].a.y, lb[2].a.z, lb[2].ra,
+                              lb[2].b.x, lb[2].b.y, lb[2].b.z, lb[2].rb };
+      glUniform4fv(glGetUniformLocation(shaderProgram, "uLeg"), 4, pts);   // the main program is current during init
+    }
+
     nodes.clear();
     nodes.push_back(spine.root);                                   // pelvis
     nodes.push_back(spine.chains[TORSO].joints.back());            // chest
