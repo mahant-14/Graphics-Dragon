@@ -2,6 +2,8 @@
 FRAMES = [0, 45, 90, 135, 180, 225]
 K      = [0.2, 0.6, 1.0, 1.0, 0.6, 0.2]          # weight of the S on each keyframe
 BREATH = [0, 0, 0, 1, 1, 0]
+MOOD   = [0.0, 0.3, 0.8, 1.0, 1.0, 0.6]          # 0 day .. 1 dusk: the fire hold happens at dusk
+PAL    = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]          # 0 ember .. 1 azure
 POS    = [(0,30,0), (0,34,60), (10,40,120), (30,44,170), (70,44,210), (120,40,230)]
 CAM    = [(0,15,110), (15,15,105), (35,12,95), (40,10,85), (30,12,95), (0,15,110)]   # f_yaw, f_pitch, f_dist
 
@@ -25,8 +27,8 @@ def pose(i):
     for _ in range(2):                           # legs tucked: hip, knee, ankle, toes
         joint(25.0); joint(30.0); joint(20.0); joint(30.0)
     v += [1.0, 270.0, 15.0, 130.0, float(CAM[i][0]), float(CAM[i][1]), float(CAM[i][2])]   # camera
-    v += [float(b)]                              # breath (last)
-    assert len(v) == 104, len(v)
+    v += [float(b), MOOD[i], PAL[i]]             # breath, mood, palette (appended last, in this order)
+    assert len(v) == 106, len(v)
     return v
 
 with open("keyframes.txt", "w") as f:

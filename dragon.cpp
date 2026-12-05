@@ -134,7 +134,9 @@ void update_palette(float dt)
 void renderGL(void)
 {
   drg::keyframe_update(glfwGetTime());     // playback / recording writes the pose, camera and position first
-
+  update_mood(0.0f);                       // recompute the lighting and sky colours from a keyed mood / palette this frame
+  update_palette(0.0f);                    // (a step of 0 only refreshes the derived colours, it does not move anything)
+  
   glClearColor(SKY_COLOR.r, SKY_COLOR.g, SKY_COLOR.b, 1.0f);
   glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
   glUniform3fv(uFogColor, 1, glm::value_ptr(SKY_COLOR));

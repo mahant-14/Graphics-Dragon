@@ -25,6 +25,7 @@ extern GLfloat c_yaw, c_pitch, c_dist, f_yaw, f_pitch, f_dist;
 extern int win_width, win_height;
 extern float dragon_pitch;
 extern float breath;
+extern float mood, mood_target, palette_blend, palette_target;
 
 namespace drg
 {
@@ -108,6 +109,14 @@ namespace drg
       float b = breath;                                 // keep this LAST: appended values keep old indices
       s.num(b);
       breath = glm::clamp(b, 0.0f, 1.0f);
+      float m = mood, p = palette_blend;                // the look: appended after breath, keep it LAST
+      s.num(m);
+      s.num(p);
+      if (s.is_reading())                               // not when saving: that would cancel a fade in progress
+        {
+          mood = mood_target = glm::clamp(m, 0.0f, 1.0f);
+          palette_blend = palette_target = glm::clamp(p, 0.0f, 1.0f);
+        }
     }
 
     struct Keyframe
@@ -390,7 +399,8 @@ namespace drg
 
         float v;
         while (ls >> v) k.values.push_back(v);
-        if (k.values.size() + 1 == fields) k.values.push_back(0.0f);   // saved before breath existed: no breath
+        if (k.values.size() + 3 == fields) k.values.push_back(0.0f);    // saved before breath existed: no breath
+        if (k.values.size() + 2 == fields) { k.values.push_back(0.0f); k.values.push_back(0.0f); }   // before the look was keyed: day, ember
         if (k.values.size() != fields)
           {
             std::cout << KEYFRAME_FILE << " line " << line_no << ": expected " << fields
