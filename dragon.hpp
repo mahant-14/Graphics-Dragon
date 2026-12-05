@@ -35,6 +35,7 @@ GLuint uTranslucency;
 GLuint uFirePos, uFireColor, uFireRange;
 GLuint uBodyStop, uPale, uRim;
 GLuint uBone, uTint, uEyeBlue;
+GLuint uSunDir, uSunGlow;
 
 glm::mat4 view_matrix;
 glm::mat4 projection_matrix;

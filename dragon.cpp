@@ -65,6 +65,9 @@ void initBuffersGL(void)
   uTint = glGetUniformLocation(shaderProgram, "uTint");
   uEyeBlue = glGetUniformLocation(shaderProgram, "uEyeBlue");
 
+  uSunDir = glGetUniformLocation(shaderProgram, "uSunDir");
+  uSunGlow = glGetUniformLocation(shaderProgram, "uSunGlow");
+
   spine = drg::build_spine();
   wing_rig = drg::build_wings(spine.chains[drg::TORSO].joints.back());   // wings ride on the chest  
   membrane.init();
@@ -185,7 +188,10 @@ void renderGL(void)
   projection_matrix = glm::perspective(glm::radians(60.0f), aspect, 0.5f, 600.0f);
 
   glUniform1i(uShowNormals, show_normals ? 1 : 0);
-  if (!wireframe)                                           // the sky triangle would show as lines in wireframe
+  glm::vec3 sun_glow = palette.glow * glm::mix(0.6f, 1.0f, mood);
+  glUniform3fv(uSunDir, 1, glm::value_ptr(drg::SKY_SUN_DIR));
+  glUniform3fv(uSunGlow, 1, glm::value_ptr(sun_glow));
+  if (!wireframe)
     sky.render(view_matrix, projection_matrix, eye, sky_horizon, sky_zenith, palette.glow, glm::mix(0.6f, 1.0f, mood));
 
   // ---- pose (must come before anything is drawn: the flame light uniforms depend on it) ----

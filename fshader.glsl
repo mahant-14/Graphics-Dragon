@@ -45,6 +45,9 @@ uniform vec3 uBone;        // keratin colour: horns, toes, spikes (alpha 0.5)
 uniform vec3 uTint;        // multiplies the albedo: the ground's palette colour while it draws, 1 otherwise
 uniform float uEyeBlue;    // 0..1: swap red and blue of the albedo (eyes only)
 
+uniform vec3 uSunDir;         // same sun as the sky pass
+uniform vec3 uSunGlow;        // glow colour * strength; zero = no glow in the fog
+
 vec3 palette_color(float a, float belly)
 {
   vec3 c = uBodyStop[0];
@@ -234,5 +237,9 @@ void main ()
     lit += uRim * 0.6 * pow(1.0 - clamp(dot(n, V), 0.0, 1.0), 3.0)
          * (0.35 + 0.65 * (0.5 + 0.5 * n.y));
   float f = clamp((FOG_END - depth) / (FOG_END - FOG_START), 0.0, 1.0);
-  frag_color = vec4(mix(uFogColor, lit, f), albedo.a);
+
+  // fog colour = what the sky shows in this direction (horizon + sun glow), so distant ground melts into the sky
+  float sd = max(dot(normalize(worldPos - uEyePos), normalize(uSunDir)), 0.0);
+  vec3 fogc = uFogColor + uSunGlow * (0.45 * pow(sd, 6.0) + 0.8 * pow(sd, 60.0) + 2.0 * pow(sd, 1500.0));
+  frag_color = vec4(mix(fogc, lit, f), albedo.a);
 }

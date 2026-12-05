@@ -13,7 +13,7 @@ void main()
   vec4 w = uInvViewProj * vec4(ndc, 1.0, 1.0);
   vec3 d = normalize(w.xyz / w.w - uEye);
 
-  float t = pow(clamp(d.y, 0.0, 1.0), 0.45);
+  float t = pow(smoothstep(0.0, 1.0, clamp(d.y, 0.0, 1.0)), 0.7);   // zero slope at the horizon: no crease
   vec3 col = mix(uHorizon, uZenith, t);
 
   float s = max(dot(d, normalize(uSunDir)), 0.0);

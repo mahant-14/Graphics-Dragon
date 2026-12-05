@@ -5,11 +5,6 @@
 
 namespace drg
 {
-  namespace
-  {
-    const glm::vec3 SUN_DIR(-0.35f, 0.18f, 0.92f);     // toward the sun, about 10 degrees above the horizon (only for the sky)
-  }
-
   void Sky::init()
   {
     std::vector<GLuint> shaders;
@@ -42,7 +37,7 @@ namespace drg
     glUniform3fv(u_horizon, 1, glm::value_ptr(horizon));
     glUniform3fv(u_zenith, 1, glm::value_ptr(zenith));
     glUniform3fv(u_glow, 1, glm::value_ptr(glow));
-    glUniform3fv(u_sun, 1, glm::value_ptr(SUN_DIR));
+    glUniform3fv(u_sun, 1, glm::value_ptr(SKY_SUN_DIR));
     glUniform1f(u_amt, glow_amt);
 
     glBindVertexArray(vao);

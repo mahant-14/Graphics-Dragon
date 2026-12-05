@@ -8,6 +8,7 @@
 namespace drg
 {
   //! Full-screen sky: vertical gradient plus a sun glow, drawn first with the depth test off.
+  const glm::vec3 SKY_SUN_DIR(-0.35f, 0.18f, 0.92f);   // toward the sun; shared by the sky pass and the fog in fshader
   class Sky
   {
     GLuint program = 0, vao = 0;
