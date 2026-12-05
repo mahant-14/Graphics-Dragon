@@ -12,6 +12,13 @@
 #include "leg.hpp"
 #include "textures.hpp"
 
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <string>
+
 extern GLuint vPosition, vColor, vNormal, texCoord, vBoneIdx, vBoneWgt;
 extern GLuint uModelViewProjectMatrix, uNormalMatrix, uModelMatrix, uUseTexture,  uSkinned, uTriplanar;
 extern glm::mat4 view_matrix, projection_matrix;
@@ -701,45 +708,93 @@ namespace drg
     }
   }
 
-  void Skin::init(const Spine& spine, const LegRig& legs, const WingRig& wings, float cell)
+  // ---- skin cache: the expensive part of Skin::init (meshes, AO, weights) saved to disk ----
+  namespace
   {
-    std::vector<Bone> bones = rest_bones();
+    static_assert(sizeof(glm::vec4) == 16 && sizeof(glm::vec2) == 8, "the cache writes raw glm vectors");
 
+    const char* const SKIN_CACHE_FILE = "skin.cache";
+    const char SKIN_CACHE_MAGIC[8] = {'D', 'R', 'G', 'S', 'K', 'I', 'N', '1'};
+    // changes with every compile of this file, so a cache is only valid for the binary that wrote it
+    const char SKIN_CACHE_STAMP[32] = __DATE__ " " __TIME__;
+    // positions, colors, normals, bone idx, bone weights (vec4) + texcoords (vec2) = 88 bytes
+    const std::size_t BYTES_PER_VERTEX = 5 * sizeof(glm::vec4) + sizeof(glm::vec2);
+
+    struct SkinCacheHeader
     {
-      // leg axis for the limb-space scale mapping in fshader: hip, knee, ankle, toe base (xyz) and the capsule radius there (w)
-      const std::vector<Bone> lb = leg_bones();
-      const float pts[16] = { lb[0].a.x, lb[0].a.y, lb[0].a.z, lb[0].ra,
-                              lb[1].a.x, lb[1].a.y, lb[1].a.z, lb[1].ra,
-                              lb[2].a.x, lb[2].a.y, lb[2].a.z, lb[2].ra,
-                              lb[2].b.x, lb[2].b.y, lb[2].b.z, lb[2].rb };
-      glUniform4fv(glGetUniformLocation(shaderProgram, "uLeg"), 4, pts);   // the main program is current during init
+      char magic[8];
+      char stamp[32];
+      float cell;
+      std::uint32_t count;      // vertices
+    };
+
+    template <class T> void put(std::ofstream& f, const std::vector<T>& v)
+    {
+      f.write(reinterpret_cast<const char*>(v.data()), (std::streamsize)(v.size() * sizeof(T)));
     }
 
-    nodes.clear();
-    nodes.push_back(spine.root);                                   // pelvis
-    nodes.push_back(spine.chains[TORSO].joints.back());            // chest
-    for (HNode* n : spine.chains[NECK].joints) nodes.push_back(n);
-    for (HNode* n : spine.chains[TAIL].joints) nodes.push_back(n);
-    nodes.push_back(spine.chains[HEAD].joints[0]);                 // head
-    nodes.push_back(spine.jaw);                                    // bone index bones.size(): the lower jaw    
-    
-    for (int s = 0; s < 2; ++s)                                    // legs: hip, knee, ankle (+X first): nodes 17..22
-      for (int i = 0; i < 3; ++i) nodes.push_back(legs.legs[s].chain.joints[i]);
-    for (int s = 0; s < 2; ++s) nodes.push_back(legs.legs[s].chain.joints[3]);   // toes: nodes 23, 24   
-    for (int s = 0; s < 2; ++s)                                    // wings: nodes 25..46
-      {
-        const Wing& w = wings.wings[s];
-        for (HNode* n : w.arm.joints) nodes.push_back(n);
-        for (int f = 0; f < NUM_FINGERS; ++f)
-          for (HNode* n : w.fingers[f].joints) nodes.push_back(n);
-      } 
-    
-    assert(nodes.size() == bones.size() + 1 + 6 + 2 + 22 && (int)nodes.size() <= MAX_BONES);
+    template <class T> bool get(std::ifstream& f, std::vector<T>& v, std::size_t n)
+    {
+      v.resize(n);
+      f.read(reinterpret_cast<char*>(v.data()), (std::streamsize)(n * sizeof(T)));
+      return (bool)f;
+    }
 
-    inv_bind.clear();
-    for (HNode* n : nodes) inv_bind.push_back(glm::inverse(n->get_world_matrix()));
+    bool load_skin_cache(Mesh& m, std::vector<glm::vec4>& idx, std::vector<glm::vec4>& wgt, float cell)
+    {
+      std::ifstream f(SKIN_CACHE_FILE, std::ios::binary);
+      if (!f) return false;
 
-    Mesh mesh = build_body_mesh(cell);
+      SkinCacheHeader h;
+      f.read(reinterpret_cast<char*>(&h), sizeof h);
+      if (!f || std::memcmp(h.magic, SKIN_CACHE_MAGIC, 8) != 0
+             || std::memcmp(h.stamp, SKIN_CACHE_STAMP, 32) != 0 || h.cell != cell || h.count == 0)
+        return false;
+
+      const std::size_t n = h.count;
+      f.seekg(0, std::ios::end);
+      if ((std::size_t)f.tellg() != sizeof h + n * BYTES_PER_VERTEX) return false;   // truncated or foreign file
+      f.seekg((std::streamoff)sizeof h);
+
+      Mesh loaded;
+      std::vector<glm::vec4> i2, w2;
+      if (!get(f, loaded.positions, n) || !get(f, loaded.colors, n) || !get(f, loaded.normals, n)
+          || !get(f, loaded.texcoords, n) || !get(f, i2, n) || !get(f, w2, n))
+        return false;
+
+      m = loaded;
+      idx = i2;
+      wgt = w2;
+      return true;
+    }
+
+    void save_skin_cache(const Mesh& m, const std::vector<glm::vec4>& idx, const std::vector<glm::vec4>& wgt, float cell)
+    {
+      const std::string tmp = std::string(SKIN_CACHE_FILE) + ".tmp";
+      std::ofstream f(tmp.c_str(), std::ios::binary);
+      if (!f) { std::cerr << "Skin cache: cannot write " << tmp << std::endl; return; }
+
+      SkinCacheHeader h;
+      std::memset(&h, 0, sizeof h);
+      std::memcpy(h.magic, SKIN_CACHE_MAGIC, 8);
+      std::memcpy(h.stamp, SKIN_CACHE_STAMP, 32);
+      h.cell = cell;
+      h.count = (std::uint32_t)m.size();
+      f.write(reinterpret_cast<const char*>(&h), sizeof h);
+      put(f, m.positions); put(f, m.colors); put(f, m.normals); put(f, m.texcoords); put(f, idx); put(f, wgt);
+      f.close();
+
+      if (f.fail()) { std::remove(tmp.c_str()); std::cerr << "Skin cache: write failed" << std::endl; return; }
+      std::rename(tmp.c_str(), SKIN_CACHE_FILE);               // atomic: a crash never leaves a half-written skin.cache
+    }
+  }
+
+  // Everything slow: builds every sub-mesh, paints, classifies, weights, binds rigid parts, bakes AO.
+  // The result (mesh + bone indices + weights) is what the cache stores.
+  static void build_skin_arrays(const std::vector<Bone>& bones, const WingRig& wings, float cell,
+                                Mesh& mesh, std::vector<glm::vec4>& idx, std::vector<glm::vec4>& wgt)
+  {
+    mesh = build_body_mesh(cell);
     const std::size_t body_count = mesh.size();
     mesh.append(build_jaw_mesh(cell));
     paint_body(mesh, 0.0f, 1.0f);                                  // pelvis frame: z is the body coordinate
@@ -755,14 +810,14 @@ namespace drg
     mesh.append(build_wing_mesh(wings, wing_bone));
     const std::size_t wing_end = mesh.size();
     std::vector<int> frill_bone;
-    mesh.append(build_frill_mesh(wings, frill_bone));                     // after the wings, so the other ranges do not move
+    mesh.append(build_frill_mesh(wings, frill_bone));              // after the wings, so the other ranges do not move
     const std::size_t frill_end = mesh.size();
     std::vector<int> tooth_bone;
     mesh.append(build_teeth_mesh(tooth_bone));
 
     // colour classes read by fshader: alpha 0 = body palette, 0.5 = keratin palette, 1 = own colour
     for (std::size_t v = 0; v < mesh.size(); ++v)
-      if (v >= frill_end) mesh.colors[v].a = 1.0f;                       // teeth: own ivory colour
+      if (v >= frill_end) mesh.colors[v].a = 1.0f;                 // teeth: own ivory colour
       else mesh.colors[v].a = (v < jaw_end || (v >= spike_end && v < wing_end)) ? 0.0f : 0.5f;
 
     // weight bones: the spine bones plus both legs; node_of maps each to its node index
@@ -779,12 +834,11 @@ namespace drg
           node_of.push_back((int)bones.size() + 1 + 3 * s + i);
         }
 
-    std::vector<glm::vec4> idx, wgt;
     compute_skin_weights(mesh, wbones, node_of, idx, wgt);
 
     const float JAW = (float)bones.size(), HEAD = (float)bones.size() - 1.0f;
     const float TOES = (float)bones.size() + 7.0f, WING0 = (float)bones.size() + 9.0f;
-    for (std::size_t v = body_count; v < mesh.size(); ++v)         // jaw, horns, toes, spikes, wings: one rigid bone each
+    for (std::size_t v = body_count; v < mesh.size(); ++v)         // jaw, horns, toes, spikes, wings, frills, teeth: one rigid bone each
       {
         float bone;
         if (v < jaw_end)        bone = JAW;
@@ -808,7 +862,59 @@ namespace drg
     // texcoord.y = ambient occlusion: body and jaw from the SDF, everything else open
     for (std::size_t v = 0; v < mesh.size(); ++v) mesh.texcoords[v].y = 1.0f;
     bake_ao(mesh, jaw_end, [&](const glm::vec3& p) { return std::min(body_sdf(p, bones), jaw_sdf(p)); });
-    std::cout << "Skin: " << mesh.size() << " vertices, " << mesh.size() / 3 << " triangles" << std::endl;
+  }
+
+  void Skin::init(const Spine& spine, const LegRig& legs, const WingRig& wings, float cell)
+  {
+    std::vector<Bone> bones = rest_bones();
+
+    // leg axis for the limb-space scale mapping in fshader (7a): hip, knee, ankle, toe base (xyz) and the capsule radius there (w)
+    {
+      const std::vector<Bone> lb = leg_bones();
+      const float pts[16] = { lb[0].a.x, lb[0].a.y, lb[0].a.z, lb[0].ra,
+                              lb[1].a.x, lb[1].a.y, lb[1].a.z, lb[1].ra,
+                              lb[2].a.x, lb[2].a.y, lb[2].a.z, lb[2].ra,
+                              lb[2].b.x, lb[2].b.y, lb[2].b.z, lb[2].rb };
+      glUniform4fv(glGetUniformLocation(shaderProgram, "uLeg"), 4, pts);   // the main program is current during init
+    }
+
+    nodes.clear();
+    nodes.push_back(spine.root);                                   // pelvis
+    nodes.push_back(spine.chains[TORSO].joints.back());            // chest
+    for (HNode* n : spine.chains[NECK].joints) nodes.push_back(n);
+    for (HNode* n : spine.chains[TAIL].joints) nodes.push_back(n);
+    nodes.push_back(spine.chains[HEAD].joints[0]);                 // head
+    nodes.push_back(spine.jaw);                                    // bone index bones.size(): the lower jaw
+
+    for (int s = 0; s < 2; ++s)                                    // legs: hip, knee, ankle (+X first): nodes 17..22
+      for (int i = 0; i < 3; ++i) nodes.push_back(legs.legs[s].chain.joints[i]);
+    for (int s = 0; s < 2; ++s) nodes.push_back(legs.legs[s].chain.joints[3]);   // toes: nodes 23, 24
+    for (int s = 0; s < 2; ++s)                                    // wings: nodes 25..46
+      {
+        const Wing& w = wings.wings[s];
+        for (HNode* n : w.arm.joints) nodes.push_back(n);
+        for (int f = 0; f < NUM_FINGERS; ++f)
+          for (HNode* n : w.fingers[f].joints) nodes.push_back(n);
+      }
+
+    assert(nodes.size() == bones.size() + 1 + 6 + 2 + 22 && (int)nodes.size() <= MAX_BONES);
+
+    inv_bind.clear();
+    for (HNode* n : nodes) inv_bind.push_back(glm::inverse(n->get_world_matrix()));
+
+    // the slow part: from the cache if it matches this binary, otherwise built and saved
+    const auto t_start = std::chrono::steady_clock::now();
+    Mesh mesh;
+    std::vector<glm::vec4> idx, wgt;
+    const bool cached = load_skin_cache(mesh, idx, wgt, cell);
+    if (!cached)
+      {
+        build_skin_arrays(bones, wings, cell, mesh, idx, wgt);
+        save_skin_cache(mesh, idx, wgt, cell);
+      }
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t_start).count();
+    std::cout << "Skin: " << (cached ? "loaded from cache" : "built and cached") << " in " << (int)ms << " ms, "
+              << mesh.size() << " vertices, " << mesh.size() / 3 << " triangles" << std::endl;
 
     count = (GLsizei)mesh.size();
     const std::size_t s4 = mesh.size() * sizeof(glm::vec4), s2 = mesh.size() * sizeof(glm::vec2);
@@ -845,7 +951,6 @@ namespace drg
     glEnableVertexAttribArray(vBoneWgt);
     glVertexAttribPointer(vBoneWgt, 4, GL_FLOAT, GL_FALSE, 0, BUFFER_OFFSET(o_wgt));
   }
-
   void Skin::render()
   {
     std::vector<glm::mat4> M(nodes.size());

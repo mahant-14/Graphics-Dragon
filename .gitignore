@@ -9,3 +9,5 @@ frames/
 *.mpeg
 *.o
 progress.md
+skin.cache
+skin.cache.tmp
