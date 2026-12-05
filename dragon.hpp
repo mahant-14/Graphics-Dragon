@@ -20,6 +20,7 @@
 #include "leg.hpp"
 #include "body.hpp"
 #include "particles.hpp"
+#include "sky.hpp"
 
 // attribute and uniform locations
 GLuint vPosition, vColor, vNormal, texCoord;
@@ -62,6 +63,8 @@ const float GROUND_Y = -18.0f;       // height of the feet; tune against the leg
 drg::HNode* ground = NULL;
 
 glm::vec3 SKY_COLOR(0.55f, 0.68f, 0.85f);   // clear colour and fog colour
+glm::vec3 sky_horizon(0.85f, 0.50f, 0.30f), sky_zenith(0.30f, 0.25f, 0.40f);   // current sky colours (set by update_palette)
+drg::Sky sky;
 
 // dragon pose in the world (stage 4 will drive these from the flight path)
 glm::vec3 dragon_pos(0.0f);
@@ -102,17 +105,25 @@ const float MOOD_RATE = 1.0f;           // blend units per second: a full fade t
 
 // body palettes: 5 gradient stops (tail tip .. head; positions are fixed in fshader.glsl), belly colour, rim light colour,
 // wing membrane colours (two alternating panel shades), keratin colour (horns, toes, spikes), ground colour, eye hue (0 gold, 1 icy blue)
-struct Palette { glm::vec3 stop[5], pale, rim, membrane_a, membrane_b, bone, ground; float eye_blue; };
+// ... plus the sky: horizon (also the fog colour) and zenith colours for [0] day and [1] dusk, and the sun glow colour
+struct Palette { glm::vec3 stop[5], pale, rim, membrane_a, membrane_b, bone, ground; float eye_blue;
+                 glm::vec3 horizon[2], zenith[2], glow; };
 const Palette PALETTE_EMBER = { { glm::vec3(0.55f, 0.20f, 0.06f), glm::vec3(0.40f, 0.12f, 0.06f), glm::vec3(0.28f, 0.07f, 0.05f),
                                   glm::vec3(0.30f, 0.08f, 0.06f), glm::vec3(0.42f, 0.13f, 0.07f) },
                                 glm::vec3(0.85f, 0.42f, 0.14f), glm::vec3(0.90f, 0.40f, 0.12f),
                                 glm::vec3(0.95f, 0.40f, 0.12f), glm::vec3(0.80f, 0.28f, 0.08f),
-                                glm::vec3(0.80f, 0.55f, 0.32f), glm::vec3(0.34f, 0.20f, 0.14f), 0.0f };
+                                glm::vec3(0.80f, 0.55f, 0.32f), glm::vec3(0.34f, 0.20f, 0.14f), 0.0f,
+                                { glm::vec3(0.85f, 0.50f, 0.30f), glm::vec3(0.45f, 0.18f, 0.12f) },
+                                { glm::vec3(0.30f, 0.25f, 0.40f), glm::vec3(0.08f, 0.07f, 0.15f) },
+                                glm::vec3(1.00f, 0.60f, 0.25f) };
 const Palette PALETTE_AZURE = { { glm::vec3(0.12f, 0.50f, 0.68f), glm::vec3(0.08f, 0.34f, 0.58f), glm::vec3(0.05f, 0.18f, 0.42f),
                                   glm::vec3(0.04f, 0.12f, 0.36f), glm::vec3(0.10f, 0.30f, 0.55f) },
                                 glm::vec3(0.70f, 0.88f, 0.92f), glm::vec3(0.35f, 0.65f, 0.95f),
                                 glm::vec3(0.30f, 0.60f, 0.85f), glm::vec3(0.18f, 0.45f, 0.75f),
-                                glm::vec3(0.90f, 0.88f, 0.75f), glm::vec3(0.20f, 0.34f, 0.36f), 1.0f };
+                                glm::vec3(0.90f, 0.88f, 0.75f), glm::vec3(0.20f, 0.34f, 0.36f), 1.0f,
+                                { glm::vec3(0.65f, 0.80f, 0.92f), glm::vec3(0.25f, 0.32f, 0.50f) },
+                                { glm::vec3(0.25f, 0.45f, 0.80f), glm::vec3(0.05f, 0.08f, 0.20f) },
+                                glm::vec3(0.70f, 0.85f, 1.00f) };
                                 
 Palette palette = PALETTE_EMBER;        // current blend (rebuilt every frame by update_palette)
 float palette_blend = 0.0f;             // 0 = ember, 1 = azure

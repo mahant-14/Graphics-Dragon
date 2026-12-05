@@ -77,6 +77,7 @@ void initBuffersGL(void)
   spine.root->update_world(glm::mat4(1.0f));   // rest pose: Skin::init captures the inverse bind matrices
   skin.init(spine, leg_rig, wing_rig); 
   fire.init();
+  sky.init();
 }
 
 void update_motion(GLFWwindow* w, float dt)
@@ -100,7 +101,6 @@ void update_mood(float dt)
   key_color      = glm::mix(MOOD_DAY.key,        MOOD_DUSK.key,        mood);
   sky_ambient    = glm::mix(MOOD_DAY.sky_amb,    MOOD_DUSK.sky_amb,    mood);
   ground_ambient = glm::mix(MOOD_DAY.ground_amb, MOOD_DUSK.ground_amb, mood);
-  SKY_COLOR      = glm::mix(MOOD_DAY.sky,        MOOD_DUSK.sky,        mood);
 }
 
 void update_palette(float dt)
@@ -118,6 +118,17 @@ void update_palette(float dt)
   palette.bone       = glm::mix(PALETTE_EMBER.bone,       PALETTE_AZURE.bone,       palette_blend);
   palette.ground     = glm::mix(PALETTE_EMBER.ground,     PALETTE_AZURE.ground,     palette_blend);
   palette.eye_blue   = glm::mix(PALETTE_EMBER.eye_blue,   PALETTE_AZURE.eye_blue,   palette_blend);
+
+  for (int i = 0; i < 2; ++i)
+    {
+      palette.horizon[i] = glm::mix(PALETTE_EMBER.horizon[i], PALETTE_AZURE.horizon[i], palette_blend);
+      palette.zenith[i]  = glm::mix(PALETTE_EMBER.zenith[i],  PALETTE_AZURE.zenith[i],  palette_blend);
+    }
+  palette.glow = glm::mix(PALETTE_EMBER.glow, PALETTE_AZURE.glow, palette_blend);
+
+  sky_horizon = glm::mix(palette.horizon[0], palette.horizon[1], mood);   // mood is current: update_mood runs first
+  sky_zenith  = glm::mix(palette.zenith[0],  palette.zenith[1],  mood);
+  SKY_COLOR   = sky_horizon;                                              // clear colour and fog colour
 }
 
 void renderGL(void)
@@ -172,6 +183,8 @@ void renderGL(void)
   projection_matrix = glm::perspective(glm::radians(60.0f), aspect, 0.5f, 600.0f);
 
   glUniform1i(uShowNormals, show_normals ? 1 : 0);
+  if (!wireframe)                                           // the sky triangle would show as lines in wireframe
+    sky.render(view_matrix, projection_matrix, eye, sky_horizon, sky_zenith, palette.glow, glm::mix(0.6f, 1.0f, mood));
 
   // ---- pose (must come before anything is drawn: the flame light uniforms depend on it) ----
   if (idle_on && !drg::keyframe_active()) drg::apply_idle(spine, anim_time);
