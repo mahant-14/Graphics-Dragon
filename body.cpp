@@ -442,7 +442,7 @@ namespace drg
     float ht = b.ht * (1.0f - 0.6f * f) + 0.05f;
     glm::vec3 q = r - b.u * t;
     float d = glm::length(glm::vec2(glm::dot(q, b.v) / hw, glm::dot(q, b.w) / ht)) - 1.0f;
-    return std::max(d * std::min(hw, ht), std::abs(ax - t));     // flat end caps at the base and the tip
+    return std::max(d * std::min(hw, ht), std::abs(ax - 0.5f * b.L) - 0.5f * b.L);   // signed: flat end caps at base and tip
   }
 
   Mesh build_frill_mesh(const WingRig& rig, std::vector<int>& bone_of, float h)
@@ -511,7 +511,7 @@ namespace drg
         float t = glm::clamp(ax, 0.0f, L), f = t / L;
         float hw = 0.06f + W * std::sin(3.14159265f * std::pow(f, 0.7f));
         float d = (glm::length(glm::vec2(p.x / hw, p.y / HT)) - 1.0f) * std::min(hw, HT);
-        return std::max(d, std::abs(ax - t));
+        return std::max(d, std::abs(ax - 0.5f * L) - 0.5f * L);
       };
       push(extract_mesh(spade, glm::vec3(-W - 0.5f, -0.8f, Z0 - L - 0.4f), glm::vec3(W + 0.5f, 0.8f, Z0 + 0.4f), h),
            (int)bones.size() - 2);                                 // the last tail bone (node 14)
