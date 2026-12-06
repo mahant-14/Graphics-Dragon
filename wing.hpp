@@ -6,6 +6,9 @@
 namespace drg
 {
   const int NUM_FINGERS = 4;
+  //! Shoulder position along the chest (chest frame z). 7 = the original wyvern placement; smaller = further back.
+  //! Used by the wing joint (wing.cpp), the flight-muscle bulge (body.cpp) and the membrane flank anchor (membrane.cpp).
+  const float WING_ROOT_Z = 3.0f;
 
   //! Chain-space angles for wing chains: +pitch = flap down, +yaw = sweep back
   struct Wing

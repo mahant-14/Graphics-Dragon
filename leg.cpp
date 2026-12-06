@@ -26,7 +26,7 @@ namespace drg
 
   LegDims fore_dims()
   {
-    return LegDims{glm::vec3(4.5f, -2.5f, 4.0f),          // chest frame
+    return LegDims{glm::vec3(4.0f, -2.5f, 10.0f),          // chest frame (pelvis z 22: forward of the wings, clear of the hind legs)
                    5.8f, 3.2f, 2.0f,
                    5.2f, 2.0f, 1.2f,
                    4.0f, 1.2f, 0.9f,

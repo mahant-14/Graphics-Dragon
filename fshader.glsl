@@ -48,7 +48,8 @@ uniform float uEyeBlue;    // 0..1: swap red and blue of the albedo (eyes only)
 uniform vec3 uSunDir;         // same sun as the sky pass
 uniform vec3 uSunGlow;        // glow colour * strength; zero = no glow in the fog
 
-uniform vec4 uLeg[4];         // rest-pose +X leg (uploaded by Skin::init): xyz = hip, knee, ankle, toe base; w = capsule radius there
+uniform vec4 uLeg[8];         // rest-pose +X legs (uploaded by Skin::init): [0..3] hind, [4..7] fore; xyz = hip, knee, ankle, toe base; w = capsule radius there
+uniform int uFore;            // 1 = the dragon build: the foreleg polyline at uLeg[4..7] is valid
 const float LEG_TILES = 3.0;  // texture tiles around a limb (4 scales each, so 12 around). Must be an integer: the texture wraps
 const float TWO_PI = 6.2831853;
 
@@ -90,19 +91,19 @@ vec4 tri_sample(vec3 p, vec3 w)
        + w.z * texture(uTexture, q.xy);
 }
 
-// Limb coordinates of a rest-pose point on the +X leg (|x| mirrors the other leg).
+// Limb coordinates of a rest-pose point on the +X leg whose polyline starts at uLeg[base] (|x| mirrors the other leg).
 // ang = (e.x, e.n): the offset from the axis in the limb frame (x outward, n the in-plane normal)
 // rows = distance along the limb in tile rows, with square scales at the local radius (integral of K / (2 pi r) ds)
 // dist = distance to the nearest limb surface, arc = distance along the limb from the hip
-void leg_coords(vec3 p, out vec2 ang, out float rows, out float dist, out float arc)
+void leg_coords(int base, vec3 p, out vec2 ang, out float rows, out float dist, out float arc)
 {
   vec3 q = vec3(abs(p.x), p.y, p.z);
   float best = 1e9, v0 = 0.0, s0 = 0.0;
   ang = vec2(1.0, 0.0); rows = 0.0; dist = 0.0; arc = 0.0;
   for (int i = 0; i < 3; ++i)
   {
-    vec3 a = uLeg[i].xyz, b = uLeg[i + 1].xyz;
-    float ra = uLeg[i].w, rb = uLeg[i + 1].w;
+    vec3 a = uLeg[base + i].xyz, b = uLeg[base + i + 1].xyz;
+    float ra = uLeg[base + i].w, rb = uLeg[base + i + 1].w;
     vec3 ab = b - a;
     float len = length(ab);
     vec3 axis = ab / len;
@@ -133,7 +134,13 @@ vec4 skin_sample(vec3 p, vec3 w)
   vec4 body = tri_sample(p, w);
 
   vec2 ang; float rows, dist, arc;
-  leg_coords(p, ang, rows, dist, arc);
+  leg_coords(0, p, ang, rows, dist, arc);                               // hind leg
+  if (uFore == 1)                                                       // the nearer of the two legs wins
+  {
+    vec2 ang2; float rows2, dist2, arc2;
+    leg_coords(4, p, ang2, rows2, dist2, arc2);
+    if (dist2 < dist) { ang = ang2; rows = rows2; dist = dist2; arc = arc2; }
+  }
   float on = (color.a < 0.25) ? 1.0 : 0.0;                              // palette-class skin only (not toes, horns, claws)
   float wl = on * (1.0 - smoothstep(0.4, 1.6, dist)) * smoothstep(0.3, 3.0, arc);
 

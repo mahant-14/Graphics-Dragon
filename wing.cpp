@@ -13,7 +13,7 @@ namespace drg
     const glm::vec4 FINGER_COLOR(0.45f, 0.25f, 0.50f, 1.0f);
 
     // shoulder position in the chest frame (x is mirrored per side)
-    const glm::vec3 SHOULDER_POS(3.0f, 2.0f, 7.0f);
+    const glm::vec3 SHOULDER_POS(3.0f, 2.0f, WING_ROOT_Z);
 
     const float HUM_LEN  = 16.0f, HUM_R0  = 1.3f, HUM_R1  = 1.0f;
     const float FORE_LEN = 20.0f, FORE_R0 = 1.0f, FORE_R1 = 0.7f;

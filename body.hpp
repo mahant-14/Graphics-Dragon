@@ -14,7 +14,7 @@ namespace drg
   //! Smooth skin of the body in the REST pose, in the pelvis frame (+Z toward the head).
   //! Built from a signed distance field and extracted with naive surface nets.
   //! cell = grid spacing in world units (smaller = finer and slower to build).
-  Mesh build_body_mesh(float cell = 0.3f);
+  Mesh build_body_mesh(float cell = 0.3f, bool fore = false);
 
   //! Lower jaw in the rest pose (pelvis frame); a separate closed surface bound to the jaw node.
   Mesh build_jaw_mesh(float cell = 0.3f);  
@@ -24,13 +24,14 @@ namespace drg
 
   //! Toes of both feet in the rest pose (pelvis frame), cream, bound rigidly to the toes nodes.
   Mesh build_toe_mesh(float cell = 0.1f);  
+  Mesh build_fore_toe_mesh(float cell = 0.1f);
 
   //! Dorsal spikes along neck, torso and tail (rest pose, pelvis frame). bone_of[v] = node each vertex binds to rigidly.
   Mesh build_spike_mesh(std::vector<int>& bone_of, float cell = 0.1f);
 
   //! Flat swept-back blades: cheek and jaw frills and a neck mane (rest pose, pelvis frame).
   //! bone_of[v] = node index each vertex binds to rigidly (head, jaw, or a neck bone).
-  Mesh build_frill_mesh(const WingRig& rig, std::vector<int>& bone_of, float cell = 0.08f);
+  Mesh build_frill_mesh(const WingRig& rig, std::vector<int>& bone_of, float cell = 0.08f, int fore_toes = -1);
 
   //! Upper (head bone) and lower (jaw bone) teeth, ivory, rest pose, pelvis frame.
   Mesh build_teeth_mesh(std::vector<int>& bone_of, float cell = 0.05f);

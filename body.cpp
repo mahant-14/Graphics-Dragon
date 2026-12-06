@@ -154,46 +154,63 @@ namespace drg
       return glm::vec3(0.0f, -std::sin(r), std::cos(r));
     }
 
-    // the +X leg in the pelvis frame: thigh, shin, metatarsus (the -X leg is the mirror image)
-    std::vector<Bone> leg_bones()
+    // the +X leg of a pair in the pelvis frame: thigh, shin, metatarsus (the -X leg is the mirror image).
+    // origin = the parent frame's origin in the pelvis frame (zero for the hind legs, the chest for the forelegs)
+    std::vector<Bone> bones_of(const LegDims& d, const glm::vec3& origin)
     {
-      using namespace leg_params;
-      const float a1 = THIGH_REST, a2 = a1 + SHIN_REST, a3 = a2 + META_REST;
-      glm::vec3 hip = HIP_POS;
-      glm::vec3 knee = hip + THIGH_LEN * pitched(a1);
-      glm::vec3 ankle = knee + SHIN_LEN * pitched(a2);
-      glm::vec3 toe = ankle + META_LEN * pitched(a3);
-      return { Bone{hip, knee, THIGH_R0, THIGH_R1}, Bone{knee, ankle, SHIN_R0, SHIN_R1},
-               Bone{ankle, toe, META_R0, META_R1} };
+      const float a1 = d.thigh_rest, a2 = a1 + d.shin_rest, a3 = a2 + d.meta_rest;
+      glm::vec3 hip = origin + d.hip_pos;
+      glm::vec3 knee = hip + d.thigh_len * pitched(a1);
+      glm::vec3 ankle = knee + d.shin_len * pitched(a2);
+      glm::vec3 toe = ankle + d.meta_len * pitched(a3);
+      return { Bone{hip, knee, d.thigh_r0, d.thigh_r1}, Bone{knee, ankle, d.shin_r0, d.shin_r1},
+               Bone{ankle, toe, d.meta_r0, d.meta_r1} };
     }
 
-    float leg_sdf(const glm::vec3& p)
+    std::vector<Bone> leg_bones()  { return bones_of(hind_dims(), glm::vec3(0.0f)); }
+    std::vector<Bone> fore_bones() { return bones_of(fore_dims(), glm::vec3(0.0f, 0.0f, spine_params::TORSO_LEN)); }
+
+    float limb_sdf(const glm::vec3& p, const std::vector<Bone>& b)
     {
-      static const std::vector<Bone> legs = leg_bones();
       glm::vec3 q(std::fabs(p.x), p.y, p.z);                       // mirror
-      float d = bone_dist(q, legs[0]);
-      d = smin(d, bone_dist(q, legs[1]), 0.8f);                    // knee bulge
-      d = smin(d, bone_dist(q, legs[2]), 0.8f);                    // ankle bulge
-      return d;
+      float d = bone_dist(q, b[0]);
+      d = smin(d, bone_dist(q, b[1]), 0.8f);                       // knee bulge
+      return smin(d, bone_dist(q, b[2]), 0.8f);                    // ankle bulge
     }
+
+    float leg_sdf(const glm::vec3& p)  { static const std::vector<Bone> b = leg_bones();  return limb_sdf(p, b); }
+    float fore_sdf(const glm::vec3& p) { static const std::vector<Bone> b = fore_bones(); return limb_sdf(p, b); }
 
     // three fanned toes per foot, both feet (|x|); fine radii, so extracted on its own fine grid
-    float toe_sdf(const glm::vec3& p)
+    float toes_dist(const glm::vec3& p, const std::vector<Bone>& lb, const LegDims& dm)
     {
-      using namespace leg_params;
-      static const std::vector<Bone> legs = leg_bones();
+      using namespace leg_params;                                  // TOE_COUNT, TOE_FAN
       glm::vec3 q(std::fabs(p.x), p.y, p.z);
-      const glm::vec3 base = legs[2].b;
-      const float a4 = glm::radians(THIGH_REST + SHIN_REST + META_REST + TOE_REST);   // 10 degrees
+      const glm::vec3 base = lb[2].b;
+      const float a4 = glm::radians(dm.thigh_rest + dm.shin_rest + dm.meta_rest + dm.toe_rest);
       float d = 1e9f;
       for (int t = 0; t < TOE_COUNT; ++t)
         {
           float phi = glm::radians((t - (TOE_COUNT - 1) * 0.5f) * TOE_FAN);
           // Rx(a4) * Ry(phi) * z, the same order leg.cpp uses
           glm::vec3 dir(std::sin(phi), -std::sin(a4) * std::cos(phi), std::cos(a4) * std::cos(phi));
-          d = std::min(d, bone_dist(q, Bone{base, base + TOE_LEN * dir, TOE_R0, TOE_R1, 1.0f, 1.0f, 0.1f}));
+          d = std::min(d, bone_dist(q, Bone{base, base + dm.toe_len * dir, dm.toe_r0, dm.toe_r1, 1.0f, 1.0f, 0.1f}));
         }
       return d;
+    }
+
+    float toe_sdf(const glm::vec3& p)
+    {
+      static const std::vector<Bone> lb = leg_bones();
+      static const LegDims dm = hind_dims();
+      return toes_dist(p, lb, dm);
+    }
+
+    float fore_toe_sdf(const glm::vec3& p)
+    {
+      static const std::vector<Bone> lb = fore_bones();
+      static const LegDims dm = fore_dims();
+      return toes_dist(p, lb, dm);
     }
 
     const float SPIKE_TILT = 40.0f;       // degrees back from vertical
@@ -213,21 +230,24 @@ namespace drg
       return -1;
     }
     
-    // flight-muscle mass on the chest, around the wing root (3, 2, 7 in the chest frame = z + 12 in the pelvis frame)
+    // flight-muscle mass on the chest, around the wing root (chest frame z = WING_ROOT_Z; pelvis frame z = TORSO_LEN + that)
     float shoulder_sdf(const glm::vec3& p)
     {
       glm::vec3 q(std::fabs(p.x), p.y, p.z);
-      return bone_dist(q, Bone{glm::vec3(1.8f, 1.2f, 16.5f), glm::vec3(4.3f, 2.3f, 20.5f), 2.4f, 1.9f, 1.0f, 0.9f});
+      const float z = spine_params::TORSO_LEN + WING_ROOT_Z;
+      return bone_dist(q, Bone{glm::vec3(1.8f, 1.2f, z - 2.5f), glm::vec3(4.3f, 2.3f, z + 1.5f), 2.4f, 1.9f, 1.0f, 0.9f});
     }
 
     // the spine bones joined by min, plus the head (the last bone is the head's skinning bone only)
-    float body_sdf(const glm::vec3& p, const std::vector<Bone>& bones)
+    float body_sdf(const glm::vec3& p, const std::vector<Bone>& bones, bool fore)
     {
       float d = head_sdf(p);
       for (std::size_t i = 0; i + 1 < bones.size(); ++i)
         d = std::min(d, bone_dist(p, bones[i]));
       d = smin(d, shoulder_sdf(p), 1.5f);                          // flight muscles
-      return smin(d, leg_sdf(p), 1.0f);                            // haunches grow out of the pelvis
+      d = smin(d, leg_sdf(p), 1.0f);                               // haunches grow out of the pelvis
+      if (fore) d = smin(d, fore_sdf(p), 1.0f);                    // forelegs grow out of the chest
+      return d;
     }
   }
 
@@ -363,10 +383,10 @@ namespace drg
       }
   }
 
-  Mesh build_body_mesh(float h)
+  Mesh build_body_mesh(float h, bool fore)
   {
     const std::vector<Bone> bones = rest_bones();
-    return extract_mesh([&](const glm::vec3& p) { return body_sdf(p, bones); },
+    return extract_mesh([&](const glm::vec3& p) { return body_sdf(p, bones, fore); },
                         glm::vec3(-10.0f, -20.0f, -54.0f), glm::vec3(10.0f, 9.0f, 64.0f), h);
   }
 
@@ -389,6 +409,14 @@ namespace drg
   {
     Mesh m = extract_mesh(toe_sdf, glm::vec3(-9.5f, -19.5f, 7.0f), glm::vec3(9.5f, -14.5f, 16.0f), h);
     const glm::vec4 cream(0.85f, 0.80f, 0.60f, 1.0f);              // TOE_COLOR in leg.cpp
+    for (std::size_t i = 0; i < m.size(); ++i) m.colors[i] = cream;
+    return m;
+  }
+
+  Mesh build_fore_toe_mesh(float h)
+  {
+    Mesh m = extract_mesh(fore_toe_sdf, glm::vec3(-9.5f, -19.5f, 17.0f), glm::vec3(9.5f, -15.0f, 28.0f), h);
+    const glm::vec4 cream(0.85f, 0.80f, 0.60f, 1.0f);              // same as the hind toes (class 0.5 ignores it anyway)
     for (std::size_t i = 0; i < m.size(); ++i) m.colors[i] = cream;
     return m;
   }
@@ -452,7 +480,7 @@ namespace drg
     return std::max(d * std::min(hw, ht), std::abs(ax - 0.5f * b.L) - 0.5f * b.L);   // signed: flat end caps at base and tip
   }
 
-  Mesh build_frill_mesh(const WingRig& rig, std::vector<int>& bone_of, float h)
+  Mesh build_frill_mesh(const WingRig& rig, std::vector<int>& bone_of, float h, int fore_toes)
   {
     const std::vector<Bone> bones = rest_bones();
     const float z0 = head_z();
@@ -524,12 +552,11 @@ namespace drg
            (int)bones.size() - 2);                                 // the last tail bone (node 14)
     }
 
-    // toe claws: two curved capsules continuing each toe, rigid on the toes node (23 = +X foot, 24 = -X foot)
+    // toe claws: two curved capsules continuing each toe, rigid on the toes node (node = +X foot, node + 1 = -X foot)
+    auto toe_claws = [&](const std::vector<Bone>& lb, const LegDims& dm, int node)
     {
-      using namespace leg_params;
-      const std::vector<Bone> lb = leg_bones();
-      const float a4 = glm::radians(THIGH_REST + SHIN_REST + META_REST + TOE_REST);
-      const int TOES = (int)bones.size() + 7;
+      using namespace leg_params;                                  // TOE_COUNT, TOE_FAN
+      const float a4 = glm::radians(dm.thigh_rest + dm.shin_rest + dm.meta_rest + dm.toe_rest);
       const glm::vec3 down(0.0f, -1.0f, 0.0f);
       for (int side = -1; side <= 1; side += 2)
         {
@@ -538,19 +565,21 @@ namespace drg
             {
               float phi = glm::radians((t - (TOE_COUNT - 1) * 0.5f) * TOE_FAN);
               glm::vec3 d(side * std::sin(phi), -std::sin(a4) * std::cos(phi), std::cos(a4) * std::cos(phi));
-              glm::vec3 tip = base + TOE_LEN * d;
+              glm::vec3 tip = base + dm.toe_len * d;
               glm::vec3 d1 = glm::normalize(d + 0.35f * down), d2 = glm::normalize(d + 1.1f * down);
               glm::vec3 P0 = tip - 0.4f * d, P1 = P0 + 1.2f * d1, P2 = P1 + 1.0f * d2;
               Bone c1{P0, P1, 0.22f, 0.17f, 1.0f, 1.0f, 0.07f}, c2{P1, P2, 0.17f, 0.07f, 1.0f, 1.0f, 0.07f};
               push(extract_mesh([&](const glm::vec3& p) { return std::min(bone_dist(p, c1), bone_dist(p, c2)); },
                                 glm::min(glm::min(P0, P1), P2) - glm::vec3(0.5f),
                                 glm::max(glm::max(P0, P1), P2) + glm::vec3(0.5f), 0.04f),
-                   side > 0 ? TOES : TOES + 1);
+                   side > 0 ? node : node + 1);
             }
         }
-    }
+    };
+    toe_claws(leg_bones(), hind_dims(), (int)bones.size() + 7);    // hind toes: node 23 (+X), 24 (-X)
+    if (fore_toes >= 0) toe_claws(fore_bones(), fore_dims(), fore_toes);
 
-    // wing thumb claws: two curved capsules at each wrist, rigid on the wrist node (36 + ... : WING0 + 2 + 11 s)
+    // wing thumb claws: two curved capsules at each wrist, rigid on the wrist node (WING0 + 2 + 11 s)
     {
       const int WRIST0 = (int)bones.size() + 9 + 2;
       const glm::vec3 down(0.0f, -1.0f, 0.0f);
@@ -833,7 +862,8 @@ namespace drg
   static void build_skin_arrays(const std::vector<Bone>& bones, const WingRig& wings, const SkinNodes& N, float cell,
                                 Mesh& mesh, std::vector<glm::vec4>& idx, std::vector<glm::vec4>& wgt)
   {
-    mesh = build_body_mesh(cell);
+    const bool fore = N.fore_leg0 >= 0;
+    mesh = build_body_mesh(cell, fore);
     const std::size_t body_count = mesh.size();
     mesh.append(build_jaw_mesh(cell));
     paint_body(mesh, 0.0f, 1.0f);                                  // pelvis frame: z is the body coordinate
@@ -849,35 +879,44 @@ namespace drg
     mesh.append(build_wing_mesh(wings, wing_bone));
     const std::size_t wing_end = mesh.size();
     std::vector<int> frill_bone;
-    mesh.append(build_frill_mesh(wings, frill_bone));              // after the wings, so the other ranges do not move
+    mesh.append(build_frill_mesh(wings, frill_bone, 0.08f, N.fore_toes));   // after the wings, so the other ranges do not move
     const std::size_t frill_end = mesh.size();
     std::vector<int> tooth_bone;
     mesh.append(build_teeth_mesh(tooth_bone));
+    const std::size_t tooth_end = mesh.size();
+    if (fore) mesh.append(build_fore_toe_mesh());                  // appended LAST: the wyvern ranges never move
 
     // colour classes read by fshader: alpha 0 = body palette, 0.5 = keratin palette, 1 = own colour
     for (std::size_t v = 0; v < mesh.size(); ++v)
-      if (v >= frill_end) mesh.colors[v].a = 1.0f;                 // teeth: own ivory colour
-      else mesh.colors[v].a = (v < jaw_end || (v >= spike_end && v < wing_end)) ? 0.0f : 0.5f;
+      {
+        if (v >= tooth_end)      mesh.colors[v].a = 0.5f;          // fore toes: keratin
+        else if (v >= frill_end) mesh.colors[v].a = 1.0f;          // teeth: own ivory colour
+        else mesh.colors[v].a = (v < jaw_end || (v >= spike_end && v < wing_end)) ? 0.0f : 0.5f;
+      }
 
-    // weight bones: the spine bones plus both hind legs; node_of maps each to its node number
+    // weight bones: the spine bones plus the legs; node_of maps each to its node number
     std::vector<Bone> wbones = bones;
     std::vector<int> node_of;
     for (std::size_t i = 0; i < bones.size(); ++i) node_of.push_back((int)i);
-    const std::vector<Bone> lb = leg_bones();
-    for (int s = 0; s < 2; ++s)
-      for (int i = 0; i < 3; ++i)
-        {
-          Bone b = lb[i];
-          if (s == 1) { b.a.x = -b.a.x; b.b.x = -b.b.x; }          // -X leg
-          wbones.push_back(b);
-          node_of.push_back(N.leg0 + 3 * s + i);
-        }
+    auto add_legs = [&](const std::vector<Bone>& lb, int first_node)
+    {
+      for (int s = 0; s < 2; ++s)
+        for (int i = 0; i < 3; ++i)
+          {
+            Bone b = lb[i];
+            if (s == 1) { b.a.x = -b.a.x; b.b.x = -b.b.x; }        // -X leg
+            wbones.push_back(b);
+            node_of.push_back(first_node + 3 * s + i);
+          }
+    };
+    add_legs(leg_bones(), N.leg0);
+    if (fore) add_legs(fore_bones(), N.fore_leg0);
 
     compute_skin_weights(mesh, wbones, node_of, idx, wgt);
 
     const float JAW = (float)N.jaw, HEAD = (float)N.head;
     const float TOES = (float)N.toes, WING0 = (float)N.wing0;
-    for (std::size_t v = body_count; v < mesh.size(); ++v)         // jaw, horns, toes, spikes, wings, frills, teeth: one rigid bone each
+    for (std::size_t v = body_count; v < mesh.size(); ++v)         // jaw, horns, toes, spikes, wings, frills, teeth, fore toes: one rigid bone each
       {
         float bone;
         if (v < jaw_end)        bone = JAW;
@@ -886,7 +925,8 @@ namespace drg
         else if (v < spike_end) bone = (float)spike_bone[v - toe_end];
         else if (v < wing_end)  bone = WING0 + (float)wing_bone[v - spike_end];
         else if (v < frill_end) bone = (float)frill_bone[v - wing_end];
-        else                    bone = (float)tooth_bone[v - frill_end];
+        else if (v < tooth_end) bone = (float)tooth_bone[v - frill_end];
+        else                    bone = (float)N.fore_toes + (mesh.positions[v].x < 0.0f ? 1.0f : 0.0f);
         idx[v] = glm::vec4(bone, 0.0f, 0.0f, 0.0f);
         wgt[v] = glm::vec4(1.0f, 0.0f, 0.0f, 0.0f);
       }
@@ -898,9 +938,11 @@ namespace drg
         else if (v >= toe_end)            st = 0.4f;               // spikes
         mesh.texcoords[v] = glm::vec2(st, 0.0f);
       }
+    for (std::size_t v = tooth_end; v < mesh.size(); ++v)          // fore toes: scales, like the hind toes
+      mesh.texcoords[v] = glm::vec2(1.0f, 0.0f);
     // texcoord.y = ambient occlusion: body and jaw from the SDF, everything else open
     for (std::size_t v = 0; v < mesh.size(); ++v) mesh.texcoords[v].y = 1.0f;
-    bake_ao(mesh, jaw_end, [&](const glm::vec3& p) { return std::min(body_sdf(p, bones), jaw_sdf(p)); });
+    bake_ao(mesh, jaw_end, [&](const glm::vec3& p) { return std::min(body_sdf(p, bones, fore), jaw_sdf(p)); });
   }
 
   void Skin::init(const Spine& spine, const LegRig& legs, const WingRig& wings, float cell)
@@ -911,14 +953,25 @@ namespace drg
     assert(N.head == (int)bones.size() - 1 && N.jaw == (int)bones.size());   // the table agrees with rest_bones()
     const std::string cache_file = four_legs ? "skin_dragon.cache" : SKIN_CACHE_FILE;
 
-    // leg axis for the limb-space scale mapping in fshader (7a): hip, knee, ankle, toe base (xyz) and the capsule radius there (w)
+    // leg axes for the limb-space scale mapping in fshader (7a): per polyline hip, knee, ankle, toe base (xyz) and the capsule radius there (w)
+    // uLeg[0..3] = hind leg, uLeg[4..7] = foreleg (zeros when there are none)
     {
-      const std::vector<Bone> lb = leg_bones();
-      const float pts[16] = { lb[0].a.x, lb[0].a.y, lb[0].a.z, lb[0].ra,
-                              lb[1].a.x, lb[1].a.y, lb[1].a.z, lb[1].ra,
-                              lb[2].a.x, lb[2].a.y, lb[2].a.z, lb[2].ra,
-                              lb[2].b.x, lb[2].b.y, lb[2].b.z, lb[2].rb };
-      glUniform4fv(glGetUniformLocation(shaderProgram, "uLeg"), 4, pts);   // the main program is current during init
+      float pts[32] = {0};
+      auto pack = [&](const std::vector<Bone>& lb, int o)
+      {
+        for (int i = 0; i < 4; ++i)
+          {
+            const glm::vec3& p = (i < 3) ? lb[i].a : lb[2].b;
+            pts[4 * (o + i) + 0] = p.x;
+            pts[4 * (o + i) + 1] = p.y;
+            pts[4 * (o + i) + 2] = p.z;
+            pts[4 * (o + i) + 3] = (i < 3) ? lb[i].ra : lb[2].rb;
+          }
+      };
+      pack(leg_bones(), 0);
+      if (four_legs) pack(fore_bones(), 4);
+      glUniform4fv(glGetUniformLocation(shaderProgram, "uLeg"), 8, pts);   // the main program is current during init
+      glUniform1i(glGetUniformLocation(shaderProgram, "uFore"), four_legs ? 1 : 0);
     }
 
     nodes.clear();

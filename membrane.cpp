@@ -11,7 +11,7 @@ namespace drg
   namespace membrane_params
   {
     const int MAX_VERTS = 2 * Membrane::MAX_TRI * 3;
-    const glm::vec3 BODY_CHEST(3.6f, 2.0f, 6.0f);   // chest frame, x mirrored per side
+    const glm::vec3 BODY_CHEST(3.6f, 2.0f, WING_ROOT_Z - 1.0f);   // chest frame, x mirrored per side: 1 behind the shoulder
     const glm::vec3 BODY_FRONT(2.4f, 2.2f, 11.0f);  // chest frame: front panel anchor near the neck base, x mirrored
     const glm::vec3 HIND_ON_THIGH(2.0f, 3.0f, 3.4f);// hip frame: top of the thigh, x (outward) mirrored per side
 
