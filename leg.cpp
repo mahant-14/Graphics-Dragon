@@ -26,12 +26,12 @@ namespace drg
 
   LegDims fore_dims()
   {
-    return LegDims{glm::vec3(4.0f, -2.5f, 10.0f),          // chest frame (pelvis z 22: forward of the wings, clear of the hind legs)
+    return LegDims{glm::vec3(4.0f, -3.0f, 10.0f),          // hip 0.5 lower: the thigh top drops below the downstroke edge
                    5.8f, 3.2f, 2.0f,
                    5.2f, 2.0f, 1.2f,
-                   4.0f, 1.2f, 0.9f,
+                   3.5f, 1.2f, 0.9f,                        // meta 4.0 -> 3.5: the ankle sits 0.5 lower, so the toes land where they did
                    3.0f, 0.7f, 0.15f,
-                   110.0f, -35.0f, 20.0f, -75.0f};          // absolute 110 / 75 / 95 / 20
+                   110.0f, -35.0f, 20.0f, -75.0f};
   }
 
   namespace
