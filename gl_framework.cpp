@@ -107,7 +107,7 @@ namespace drg
     // whichever of legs or wings is selected. , and . pick the joint inside the selection.
     if (key >= GLFW_KEY_1 && key <= GLFW_KEY_4) { wing_rig.active = leg_rig.active = false; spine.select_chain(key - GLFW_KEY_1); return; }
     if (key >= GLFW_KEY_5 && key <= GLFW_KEY_9) { leg_rig.active = false; wing_rig.select_part(key - GLFW_KEY_5); return; }
-    if (key == GLFW_KEY_0) { wing_rig.active = false; leg_rig.select(); return; }
+    if (key == GLFW_KEY_0) { wing_rig.active = false; leg_rig.select((mods & GLFW_MOD_SHIFT) ? 1 : 0); return; }
     if (key == GLFW_KEY_W) { if (leg_rig.active) leg_rig.cycle_sides(); else wing_rig.cycle_sides(); return; }
     if (key == GLFW_KEY_COMMA || key == GLFW_KEY_PERIOD)
       {

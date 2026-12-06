@@ -21,6 +21,20 @@ namespace drg
     const float THIGH_REST = 40.0f, SHIN_REST = 90.0f, META_REST = -60.0f, TOE_REST = -60.0f;
   }
 
+  //! Dimensions of one pair of legs. Hind = the leg_params values above; fore = shorter, thinner, more upright.
+  struct LegDims
+  {
+    glm::vec3 hip_pos;                                   // parent frame, x mirrored per side
+    float thigh_len, thigh_r0, thigh_r1;
+    float shin_len,  shin_r0,  shin_r1;
+    float meta_len,  meta_r0,  meta_r1;
+    float toe_len,   toe_r0,   toe_r1;
+    float thigh_rest, shin_rest, meta_rest, toe_rest;    // rest pitches relative to the parent bone
+  };
+
+  LegDims hind_dims();
+  LegDims fore_dims();
+
   //! Leg chain-space angles: +pitch = swing back, +yaw = splay outward.
   struct Leg
   {
@@ -31,19 +45,21 @@ namespace drg
   //! Both legs plus pose-selection state. Shift and Ctrl mean the same thing here: whole leg.
   struct LegRig
   {
-    Leg legs[2];             // [0] = +X, [1] = -X
+    Leg legs[4];             // [0] = hind +X, [1] = hind -X, [2] = fore +X, [3] = fore -X
+    int count = 2;           // legs built: 2 (wyvern) or 4 (dragon)
+    int pair = 0;            // pair being posed: 0 = hind, 1 = fore
     bool active = false;     // true while the leg keys are in control
     int sel_joint = 0;
-    int sides = 0;           // 0 = both legs, 1 = +X only, 2 = -X only
+    int sides = 0;           // 0 = both legs of the pair, 1 = +X only, 2 = -X only
 
-    void select();
+    void select(int p = 0);
     void select_joint(int step);
     void cycle_sides();
     void bend(float pitch_deg, float yaw_deg, Scope scope);
     void reset();
   };
 
-  LegRig build_legs(HNode* pelvis);
+  LegRig build_legs(HNode* pelvis, HNode* chest = NULL);   // chest != NULL builds the forelegs too
 }
 
 #endif

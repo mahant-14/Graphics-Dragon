@@ -59,6 +59,7 @@ drg::Membrane membrane;
 bool show_membrane = true;
 bool flap_on = false;                   // V toggles the procedural wing flap
 drg::LegRig leg_rig;
+bool four_legs = false;                 // ./dragon dragon builds the foreleg pair too
 
 const float GROUND_Y = -18.0f;       // height of the feet; tune against the legs
 drg::HNode* ground = NULL;

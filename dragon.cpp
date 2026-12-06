@@ -6,6 +6,7 @@
 #include "body.hpp"
 #include "anim.hpp"
 #include "keyframes.hpp"
+#include <cstring>
 
 GLuint shaderProgram;
 
@@ -71,7 +72,7 @@ void initBuffersGL(void)
   spine = drg::build_spine();
   wing_rig = drg::build_wings(spine.chains[drg::TORSO].joints.back());   // wings ride on the chest  
   membrane.init();
-  leg_rig = drg::build_legs(spine.root);     // legs hang off the pelvis
+  leg_rig = drg::build_legs(spine.root, four_legs ? spine.chains[drg::TORSO].joints.back() : NULL);
 
   drg::Mesh floor_mesh;
   drg::generate_grid(800.0f, 40, glm::vec4(1.0f), glm::vec4(0.83f, 0.83f, 0.83f, 1.0f), floor_mesh);
@@ -289,7 +290,11 @@ int main(int argc, char** argv)
   glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
   glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 
-  if (argc >= 3) { win_width = atoi(argv[1]); win_height = atoi(argv[2]); }   // e.g. ./dragon 1280 720
+  int arg = 1;                                       // ./dragon [wyvern|dragon] [W H]
+  if (arg < argc && std::strcmp(argv[arg], "dragon") == 0) { four_legs = true; ++arg; }
+  else if (arg < argc && std::strcmp(argv[arg], "wyvern") == 0) ++arg;
+  if (arg + 1 < argc) { win_width = atoi(argv[arg]); win_height = atoi(argv[arg + 1]); }
+  std::cout << (four_legs ? "Dragon: four legs" : "Wyvern: two legs") << std::endl;
   glfwWindowHint(GLFW_SAMPLES, 4);
   
   window = glfwCreateWindow(win_width, win_height, "dragon", NULL, NULL);
