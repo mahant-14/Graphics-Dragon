@@ -6,7 +6,8 @@ namespace drg
   const int KEYFRAME_FPS = 30;
   const int KEYFRAME_STEP = 10;                       // frames between consecutive saved keyframes
   const int RECORD_FPS = 60;                          // output frames per second; KEYFRAME_FPS stays the unit of keyframe numbers
-  const char* const KEYFRAME_FILE = "keyframes.txt";
+  const char* const KEYFRAME_FILE_WYVERN = "keyframes.txt";
+  const char* const KEYFRAME_FILE_DRAGON = "keyframes_dragon.txt";   // four legs: 16 more values per keyframe
 
   void keyframe_save();                               // append the current pose
   void keyframe_load();                               // read and validate the file

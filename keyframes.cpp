@@ -31,6 +31,10 @@ namespace drg
 {
   namespace
   {
+    // the dragon build (four legs) has 16 more values per keyframe, so it keeps its own file
+    const char* file_name() { return leg_rig.count == 4 ? KEYFRAME_FILE_DRAGON : KEYFRAME_FILE_WYVERN; }
+    const size_t FORE_VALUES = 16;                      // 2 forelegs x 4 joints x (rx, ry)
+    
     // One class for saving, loading and (later) interpolating: the same visit order every time.
     class StateStream
     {
@@ -106,10 +110,10 @@ namespace drg
       for (HNode* n : joints) visit_joint(s, n);
 
       visit_camera(s);
-      float b = breath;                                 // keep this LAST: appended values keep old indices
+      float b = breath;                                 // appended values keep old indices: new ones go at the END
       s.num(b);
       breath = glm::clamp(b, 0.0f, 1.0f);
-      float m = mood, p = palette_blend;                // the look: appended after breath, keep it LAST
+      float m = mood, p = palette_blend;                // the look: appended after breath
       s.num(m);
       s.num(p);
       if (s.is_reading())                               // not when saving: that would cancel a fade in progress
@@ -117,6 +121,10 @@ namespace drg
           mood = mood_target = glm::clamp(m, 0.0f, 1.0f);
           palette_blend = palette_target = glm::clamp(p, 0.0f, 1.0f);
         }
+
+      if (leg_rig.count == 4)                           // the dragon build: forelegs (+X then -X, hip..toes), appended LAST
+        for (int l = 2; l < 4; ++l)
+          for (HNode* n : leg_rig.legs[l].chain.joints) visit_joint(s, n);
     }
 
     struct Keyframe
@@ -145,7 +153,7 @@ namespace drg
     // last line of the file: its frame number and values (frame -STEP if the file is empty or missing)
     int last_saved(std::vector<float>& values)
     {
-      std::ifstream in(KEYFRAME_FILE);
+      std::ifstream in(file_name());
       std::string line;
       int last = -KEYFRAME_STEP;
       values.clear();
@@ -365,7 +373,7 @@ namespace drg
         h += 360.0f * roundf((previous[heading_field] - h) / 360.0f);
       }
 
-    std::ofstream out(KEYFRAME_FILE, std::ios::app);
+    std::ofstream out(file_name(), std::ios::app);
     out << time;
     for (size_t k = 0; k < values.size(); ++k)
       {
@@ -374,7 +382,7 @@ namespace drg
         out << buf;
       }
     out << "\n";
-    std::cout << "Saved keyframe at frame " << time << " to " << KEYFRAME_FILE
+    std::cout << "Saved keyframe at frame " << time << " to " << file_name()
               << " (" << values.size() << " values)" << std::endl;
   }
 
@@ -383,13 +391,16 @@ namespace drg
     std::vector<float> probe;
     capture(probe);
     const size_t fields = probe.size();                // how many values a keyframe must have
+    const size_t fore = (leg_rig.count == 4) ? FORE_VALUES : 0;
+    const size_t wyvern_fields = fields - fore;        // the older layouts below are all wyvern layouts
 
-    std::ifstream in(KEYFRAME_FILE);
-    if (!in) { std::cout << "Could not open " << KEYFRAME_FILE << std::endl; return; }
+    const char* file = file_name();
+    std::ifstream in(file);
+    if (!in) { std::cout << "Could not open " << file << std::endl; return; }
 
     std::vector<Keyframe> loaded;
     std::string line;
-    int line_no = 0;
+    int line_no = 0, padded = 0;
     while (std::getline(in, line))
       {
         ++line_no;
@@ -399,24 +410,31 @@ namespace drg
 
         float v;
         while (ls >> v) k.values.push_back(v);
-        if (k.values.size() + 3 == fields) k.values.push_back(0.0f);    // saved before breath existed: no breath
-        if (k.values.size() + 2 == fields) { k.values.push_back(0.0f); k.values.push_back(0.0f); }   // before the look was keyed: day, ember
+        if (k.values.size() + 3 == wyvern_fields) k.values.push_back(0.0f);    // saved before breath existed: no breath
+        if (k.values.size() + 2 == wyvern_fields) { k.values.push_back(0.0f); k.values.push_back(0.0f); }   // before the look was keyed: day, ember
+        if (fore > 0 && k.values.size() == wyvern_fields)                      // a wyvern line in a dragon run: forelegs at rest
+          {
+            k.values.insert(k.values.end(), fore, 0.0f);
+            ++padded;
+          }
         if (k.values.size() != fields)
           {
-            std::cout << KEYFRAME_FILE << " line " << line_no << ": expected " << fields
+            std::cout << file << " line " << line_no << ": expected " << fields
                       << " values, found " << k.values.size() << std::endl;
             return;
           }
         if (!loaded.empty() && k.time <= loaded.back().time)
           {
-            std::cout << KEYFRAME_FILE << " line " << line_no << ": timestamps must increase" << std::endl;
+            std::cout << file << " line " << line_no << ": timestamps must increase" << std::endl;
             return;
           }
         loaded.push_back(k);
       }
 
     keyframes = loaded;
-    std::cout << "Loaded " << keyframes.size() << " keyframes from " << KEYFRAME_FILE << std::endl;
+    std::cout << "Loaded " << keyframes.size() << " keyframes from " << file << std::endl;
+    if (padded > 0)
+      std::cout << "  " << padded << " of them had no foreleg values: forelegs held at the rest pose" << std::endl;
   }
 
   void keyframe_play()
